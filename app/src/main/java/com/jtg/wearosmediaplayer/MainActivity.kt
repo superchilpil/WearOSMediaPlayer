@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -252,9 +251,9 @@ private fun PlayerApp(
                         Text("AUDIO", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Text("Your library", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Surface(shape = CircleShape, color = Panel) {
+                    Box(Modifier.background(Panel, CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
                         Text(if (scanning) "…" else "${tracks.size}", color = Accent,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -268,19 +267,12 @@ private fun PlayerApp(
 
                 if (selectedTab == "Playing") {
                     Spacer(Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = Panel
-                    ) {
-                        Column(
-                            Modifier.padding(horizontal = 14.dp, vertical = 18.dp),
+                    Column(
+                            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF293447)) {
-                                Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                                    Text("♫", color = Accent, fontSize = 48.sp)
-                                }
+                            Box(Modifier.size(92.dp).background(Color(0xFF293447), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                                Text("♫", color = Accent, fontSize = 48.sp)
                             }
                             Spacer(Modifier.height(12.dp))
                             Text(currentTitle ?: "Nothing playing", color = Color.White,
@@ -299,7 +291,6 @@ private fun PlayerApp(
                                 Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
                             }
                         }
-                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Turn the crown to adjust volume", color = Muted, fontSize = 10.sp)
                 } else {
@@ -333,10 +324,8 @@ private fun PlayerApp(
                             contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
                             itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(15.dp),
-                                    color = Panel
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))
                                 ) {
                                     TextButton(
                                         onClick = { playAt(index) },
@@ -346,10 +335,8 @@ private fun PlayerApp(
                                             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF293447)) {
-                                                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                                                    Text("♫", color = Accent, fontSize = 19.sp)
-                                                }
+                                            Box(Modifier.size(34.dp).background(Color(0xFF293447), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                                Text("♫", color = Accent, fontSize = 19.sp)
                                             }
                                             Spacer(Modifier.width(9.dp))
                                             Column(Modifier.weight(1f)) {
@@ -373,13 +360,11 @@ private fun PlayerApp(
 
 @Composable
 private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier = modifier,
+    TextButton(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = if (selected) Accent else Panel
+        modifier = modifier.background(if (selected) Accent else Panel, RoundedCornerShape(50))
     ) {
-        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
             Text(label, color = if (selected) Ink else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
