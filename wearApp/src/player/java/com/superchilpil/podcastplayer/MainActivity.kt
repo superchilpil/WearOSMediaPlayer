@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState as rememberHorizontalScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,9 +37,14 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,6 +130,11 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
     val repository = remember(context) { LocalAudioRepository(context) }
     var episodes by remember { mutableStateOf(emptyList<PodcastEpisode>()) }
     var tab by remember { mutableIntStateOf(0) }
+    val playlistStore = remember(context) { PlaylistStore(context) }
+    var playlists by remember { mutableStateOf(emptyMap<String, Set<Long>>()) }
+    var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var episodeToAdd by remember { mutableStateOf<PodcastEpisode?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentTitle by remember { mutableStateOf("Nothing playing") }
@@ -134,6 +146,7 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
 
     LaunchedEffect(hasAudioPermission, refresh) {
         episodes = if (hasAudioPermission) repository.scan() else emptyList()
+        playlists = playlistStore.all()
     }
     LaunchedEffect(controller) {
         val player = controller ?: return@LaunchedEffect
@@ -157,16 +170,28 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
         } finally { player.removeListener(listener) }
     }
 
+    episodeToAdd?.let { episode ->
+        AlertDialog(
+            onDismissRequest = { episodeToAdd = null },
+            title = { Text("Add to playlist") },
+            text = { Column { if (playlists.isEmpty()) Text("Create a playlist first.") else playlists.keys.forEach { name ->
+                TextButton(onClick = { playlistStore.add(name, episode.id); playlists = playlistStore.all(); episodeToAdd = null }) { Text(name) }
+            } } },
+            confirmButton = { TextButton(onClick = { episodeToAdd = null }) { Text("Close") } },
+        )
+    }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("PODCAST PLAYER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TabButton("Library", tab == 0, Icons.Rounded.LibraryMusic) { tab = 0 }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberHorizontalScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TabButton("Library", tab == 0, Icons.Rounded.LibraryMusic) { tab = 0; selectedPlaylist = null }
             TabButton("Queue", tab == 1, Icons.Rounded.QueueMusic) { tab = 1 }
-            TabButton("Storage", tab == 2, Icons.Rounded.Storage) { tab = 2 }
+            TabButton("Lists", tab == 2, Icons.Rounded.PlaylistAdd) { tab = 2 }
+            TabButton("Storage", tab == 3, Icons.Rounded.Storage) { tab = 3 }
         }
         when (tab) {
             0 -> {
@@ -180,26 +205,28 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
                     }
                     if (episodes.isEmpty()) Text("No audio found in Music/Podcasts.")
                     episodes.forEach { episode ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                val player = controller ?: return@clickable
-                                val items = episodes.map { it.toMediaItem() }
-                                player.setMediaItems(items, episodes.indexOf(episode), 0L)
-                                player.prepare()
-                                player.play()
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Artwork(episode.artworkUri, Modifier.size(42.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                    Text(episode.playlist, maxLines = 1, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                modifier = Modifier.weight(1f).clickable {
+                                    val player = controller ?: return@clickable
+                                    val items = episodes.map { it.toMediaItem() }
+                                    player.setMediaItems(items, episodes.indexOf(episode), 0L)
+                                    player.prepare()
+                                    player.play()
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Artwork(episode.artworkUri, Modifier.size(42.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                        Text(episode.playlist, maxLines = 1, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
+                            IconButton(onClick = { episodeToAdd = episode }) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
                         }
                     }
                 }
@@ -211,11 +238,54 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
                     Text("${index + 1}. $title", Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            2 -> {
+                Text("PLAYLISTS", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it.take(48) },
+                        modifier = Modifier.weight(1f), singleLine = true, label = { Text("New playlist") })
+                    TextButton(onClick = {
+                        if (playlistStore.create(newPlaylistName)) { playlists = playlistStore.all(); newPlaylistName = "" }
+                    }, enabled = newPlaylistName.isNotBlank()) { Text("Create") }
+                }
+                val active = selectedPlaylist
+                if (active == null) {
+                    if (playlists.isEmpty()) Text("Create a playlist, then add episodes from Library.")
+                    playlists.forEach { (name, ids) ->
+                        Surface(Modifier.fillMaxWidth().clickable { selectedPlaylist = name }, shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text(name); Text("${ids.size} episodes", style = MaterialTheme.typography.labelSmall) }
+                                IconButton(onClick = { playlistStore.delete(name); playlists = playlistStore.all() }) { Icon(Icons.Rounded.Delete, "Delete playlist") }
+                            }
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(active, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = { selectedPlaylist = null }) { Text("Back") }
+                    }
+                    val members = episodes.filter { it.id in playlists[active].orEmpty() }
+                    if (members.isEmpty()) Text("No episodes in this playlist. Add them from Library.")
+                    members.forEach { episode ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(episode.title, Modifier.weight(1f).clickable {
+                                val player = controller ?: return@clickable
+                                player.setMediaItems(members.map { it.toMediaItem() }, members.indexOf(episode), 0L)
+                                player.prepare(); player.play()
+                            }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { playlistStore.remove(active, episode.id); playlists = playlistStore.all() }) {
+                                Icon(Icons.Rounded.Delete, "Remove episode")
+                            }
+                        }
+                    }
+                }
+            }
             else -> {
                 Text("WATCH STORAGE", style = MaterialTheme.typography.titleSmall)
-                val stat = remember(refresh) { context.getExternalFilesDir(null)?.usableSpace ?: 0L }
-                Text("Available app storage: ${android.text.format.Formatter.formatFileSize(context, stat)}")
-                Text("Podcast files are read from Music/Podcasts. Manage or remove them with the watch's file manager.")
+                val stat = remember(refresh) { context.filesDir.usableSpace }
+                Text("Free app storage: ${android.text.format.Formatter.formatFileSize(context, stat)}")
+                Text("${episodes.size} audio files indexed from Music/Podcasts.")
+                Text("Use the watch's file manager to remove downloaded episodes. The player never modifies Podcast Manager files.")
             }
         }
 
