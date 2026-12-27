@@ -69,7 +69,7 @@ jobs:
       - name: Upload watch testing ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Podcasts-watch-debug-${{ github.sha }}
+          name: Podcasts-watch-debug-${{ github.run_number }}
           if-no-files-found: error
           path: package/watch/
           retention-days: 30
