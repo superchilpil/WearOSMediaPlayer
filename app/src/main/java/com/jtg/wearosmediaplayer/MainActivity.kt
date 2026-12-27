@@ -29,6 +29,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.wear.compose.material3.AppScaffold
@@ -46,13 +47,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val library = AudioLibrary()
+    private val permissionState = mutableStateOf(false)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val controllerState = mutableStateOf<MediaController?>(null)
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) scanLibrary()
+        permissionState.value = granted
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,11 +62,13 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 PlayerApp(
                     controllerState = controllerState,
+                    permissionState = permissionState,
                     onRequestPermission = { requestAudioPermission() }
                 )
             }
         }
-        requestAudioPermission()
+        permissionState.value = hasAudioPermission()
+        if (!permissionState.value) requestAudioPermission()
     }
 
     override fun onStart() {
@@ -91,23 +94,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestAudioPermission() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
-        } else {
-            scanLibrary()
+        if (hasAudioPermission()) {
+            permissionState.value = true
+            return
         }
+        val permission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        permissionLauncher.launch(permission)
     }
 
-    private fun scanLibrary() {
-        // Scanning is triggered from the UI as well; the initial scan is intentionally lightweight.
+    private fun hasAudioPermission(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
 }
 
 @Composable
 private fun PlayerApp(
     controllerState: MutableState<MediaController?>,
+    permissionState: MutableState<Boolean>,
     onRequestPermission: () -> Unit
 ) {
     val context = LocalContext.current
@@ -119,6 +131,25 @@ private fun PlayerApp(
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
+    var playbackRevision by remember(controller) { mutableIntStateOf(0) }
+
+    DisposableEffect(controller) {
+        if (controller == null) return@DisposableEffect onDispose { }
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { playbackRevision++ }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playbackRevision++ }
+        }
+        controller.addListener(listener)
+        onDispose { controller.removeListener(listener) }
+    }
+
+    LaunchedEffect(permissionState.value) {
+        if (permissionState.value) {
+            scanning = true
+            tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
+            scanning = false
+        }
+    }
 
     fun playAt(index: Int) {
         val activeController = controllerState.value ?: return
@@ -171,15 +202,16 @@ private fun PlayerApp(
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
                 Text("Wear OS Media Player", style = MaterialTheme.typography.titleMedium)
+                val currentTitle = controller?.currentMediaItem?.mediaMetadata?.title?.toString()
                 Text(
-                    controller?.currentMediaItem?.mediaMetadata?.title?.toString()
+                    currentTitle
                         ?: "Offline audio player",
                     maxLines = 1
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = {
                         if (controller?.isPlaying == true) controller.pause()
-                        else if (controller?.mediaItemCount ?: 0 > 0) controller?.play()
+                        else if ((controller?.mediaItemCount ?: 0) > 0) controller?.play()
                         else if (tracks.isNotEmpty()) playAt(0)
                     }) {
                         Text(if (controller?.isPlaying == true) "Pause" else "Play")
@@ -189,11 +221,12 @@ private fun PlayerApp(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = {
-                        onRequestPermission()
-                        scanning = true
-                        scope.launch {
-                            tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
-                            scanning = false
+                        if (!permissionState.value) onRequestPermission() else {
+                            scanning = true
+                            scope.launch {
+                                tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
+                                scanning = false
+                            }
                         }
                     }, enabled = !scanning) {
                         Text(if (scanning) "Scanning…" else "Scan library")
