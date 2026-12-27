@@ -11,7 +11,7 @@ Standalone, offline-first audio player for Wear OS, with planned integration for
 - Support background playback, Bluetooth controls, media controls, and rotary-crown volume with vibration feedback.
 
 ## Current status
-Initial repository bootstrap. The implementation will be added in staged commits, starting with the Wear OS application shell and CI build.
+The first playable Media3 implementation is in progress. The app now has a MediaSessionService-backed ExoPlayer, a MediaController connection, MediaStore track listing, queue playback, transport controls, rotary volume adjustment, and runtime audio permission handling. Podcast folder persistence and manifest ingestion are the next implementation steps. The APK is not yet verified; see GitHub Actions for the current build status.
 
 MediaStore only discovers audio indexed by Android. Additional folders require a user-granted SAF URI; unrestricted filesystem access is not assumed.
 
