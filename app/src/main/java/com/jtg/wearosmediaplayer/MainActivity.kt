@@ -198,6 +198,9 @@ private fun PlayerApp(
     val currentArtist = remember(playbackRevision, controller) { controller?.currentMediaItem?.mediaMetadata?.artist?.toString() }
     val isPlaying = remember(playbackRevision, controller) { controller?.isPlaying == true }
     val hasQueue = (controller?.mediaItemCount ?: 0) > 0
+    val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+    val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
+    val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
     val artwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
 
     val folderRows = remember(tracks, currentDirectory) {
