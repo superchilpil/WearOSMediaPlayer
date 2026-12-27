@@ -186,63 +186,53 @@ private fun PlayerApp(
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
     var playbackRevision by remember(controller) { mutableIntStateOf(0) }
+
     LaunchedEffect(controller) {
-        while (controller != null) {
+        if (controller != null) while (true) {
             kotlinx.coroutines.delay(500)
             playbackRevision++
         }
     }
-    val currentTitle = remember(playbackRevision, controller) {
-        controller?.currentMediaItem?.mediaMetadata?.title?.toString()
-    }
-    val currentArtist = remember(playbackRevision, controller) {
-        controller?.currentMediaItem?.mediaMetadata?.artist?.toString()
-    }
+    val currentTitle = remember(playbackRevision, controller) { controller?.currentMediaItem?.mediaMetadata?.title?.toString() }
+    val currentArtist = remember(playbackRevision, controller) { controller?.currentMediaItem?.mediaMetadata?.artist?.toString() }
     val isPlaying = remember(playbackRevision, controller) { controller?.isPlaying == true }
+    val hasQueue = (controller?.mediaItemCount ?: 0) > 0
+    val artwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
 
     DisposableEffect(controller) {
         if (controller == null) return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { playbackRevision++ }
             override fun onIsPlayingChanged(isPlaying: Boolean) { playbackRevision++ }
+            override fun onPlaybackStateChanged(playbackState: Int) { playbackRevision++ }
         }
         controller.addListener(listener)
         onDispose { controller.removeListener(listener) }
     }
 
     fun refreshLibrary() {
+        if (scanning) return
         scanning = true
         scope.launch {
-            tracks = withContext(Dispatchers.IO) {
-                AudioLibrary().scan(context, folderUri?.let(Uri::parse))
-            }
+            tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context, folderUri?.let(Uri::parse)) }
             scanning = false
         }
     }
-
     LaunchedEffect(permissionState.value, folderUri) {
         if (permissionState.value || folderUri != null) refreshLibrary()
     }
-
     fun playAt(index: Int) {
-        val activeController = controllerState.value ?: return
+        val active = controllerState.value ?: return
         val queue = tracks.map { track ->
-            MediaItem.Builder()
-                .setMediaId(track.uri.toString())
-                .setUri(track.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist ?: "Unknown artist")
-                        .setAlbumTitle(track.album)
-                        .setArtworkUri(track.artworkUri)
-                        .build()
-                ).build()
+            MediaItem.Builder().setMediaId(track.uri.toString()).setUri(track.uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title)
+                    .setArtist(track.artist ?: "Unknown artist").setAlbumTitle(track.album)
+                    .setArtworkUri(track.artworkUri).build()).build()
         }
         if (queue.isNotEmpty()) {
-            activeController.setMediaItems(queue, index.coerceIn(queue.indices), C.TIME_UNSET)
-            activeController.prepare()
-            activeController.play()
+            active.setMediaItems(queue, index.coerceIn(queue.indices), C.TIME_UNSET)
+            active.prepare()
+            active.play()
             selectedTab = "Playing"
         }
     }
@@ -250,9 +240,7 @@ private fun PlayerApp(
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold {
             Column(
-                Modifier.fillMaxSize()
-                    .background(Ink)
-                    .focusRequester(focusRequester)
+                Modifier.fillMaxSize().background(Ink).focusRequester(focusRequester)
                     .onPreRotaryScrollEvent { event ->
                         volumeAccumulator += event.verticalScrollPixels
                         var changed = false
@@ -268,241 +256,122 @@ private fun PlayerApp(
                         }
                         if (changed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         true
-                    }.focusable().padding(horizontal = 10.dp, vertical = 4.dp),
+                    }.focusable().padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("AUDIO", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("Your library", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    CompactTab("Library", selectedTab == "Library", Modifier.weight(1f)) { selectedTab = "Library" }
+                    CompactTab("Playing", selectedTab == "Playing", Modifier.weight(1f)) {
+                        if (hasQueue) selectedTab = "Playing" else if (tracks.isNotEmpty()) playAt(0)
                     }
-                    Box(Modifier.background(Panel, CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(if (scanning) "…" else "${tracks.size}", color = Accent,
-                            fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TabPill("Library", selectedTab == "Library", Modifier.weight(1f)) { selectedTab = "Library" }
-                    TabPill("Playing", selectedTab == "Playing", Modifier.weight(1f)) { selectedTab = "Playing" }
                 }
 
                 if (selectedTab == "Playing") {
-                    Spacer(Modifier.height(8.dp))
-                    Column(
-                            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                Modifier.size(92.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFF293447)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val artwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
-                                if (artwork != null) {
-                                    AsyncImage(
-                                        model = artwork,
-                                        contentDescription = "Album artwork",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Text("♫", color = Accent, fontSize = 48.sp)
-                                }
+                    Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text("NOW PLAYING", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Spacer(Modifier.height(7.dp))
+                        ArtworkTile(artwork, Modifier.size(112.dp), 50)
+                        Spacer(Modifier.height(8.dp))
+                        Text(currentTitle ?: "Nothing playing", color = Color.White, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(currentArtist ?: "Choose an episode from your library", color = Muted,
+                            fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                        val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
+                        val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
+                        Spacer(Modifier.height(11.dp))
+                        Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF293447), CircleShape)) {
+                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Accent, CircleShape))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatTime(position), color = Muted, fontSize = 9.sp)
+                            Text(if (duration > 0L) formatTime(duration) else "--:--", color = Muted, fontSize = 9.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            TransportControl("↶", enabled = hasQueue) { controller?.seekToPreviousMediaItem() }
+                            Spacer(Modifier.width(12.dp))
+                            TransportControl(if (isPlaying) "Ⅱ" else "▶", primary = true, enabled = hasQueue || tracks.isNotEmpty()) {
+                                if (isPlaying) controller?.pause() else if (hasQueue) controller?.play() else if (tracks.isNotEmpty()) playAt(0)
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Text(currentTitle ?: "Nothing playing", color = Color.White,
-                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(currentArtist ?: "Choose something from your library", color = Muted,
-                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
-                            val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
-                            val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
-                            Spacer(Modifier.height(12.dp))
-                            Box(
-                                Modifier.fillMaxWidth().height(4.dp)
-                                    .background(Color(0xFF354052), CircleShape)
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
-                                        .background(Accent, CircleShape)
-                                )
+                            Spacer(Modifier.width(12.dp))
+                            TransportControl("↷", enabled = hasQueue) { controller?.seekToNextMediaItem() }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(onClick = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }) {
+                                Text(if (controller?.shuffleModeEnabled == true) "Shuffle on" else "Shuffle",
+                                    color = if (controller?.shuffleModeEnabled == true) Accent else Muted, fontSize = 9.sp)
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatTime(position), color = Muted, fontSize = 9.sp)
-                                Text(if (duration > 0L) formatTime(duration) else "--:--", color = Muted, fontSize = 9.sp)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
-                                Button(onClick = {
-                                    if (isPlaying) controller?.pause()
-                                    else if ((controller?.mediaItemCount ?: 0) > 0) controller?.play()
-                                    else if (tracks.isNotEmpty()) playAt(0)
-                                }) { Text(if (isPlaying) "Pause" else "Play") }
-                                Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
-                            }
-                            Spacer(Modifier.height(7.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton(onClick = {
-                                    controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
-                                }) {
-                                    Text(if (controller?.shuffleModeEnabled == true) "Shuffle on" else "Shuffle",
-                                        color = if (controller?.shuffleModeEnabled == true) Accent else Muted, fontSize = 10.sp)
-                                }
-                                TextButton(onClick = {
-                                    controller?.let {
-                                        it.repeatMode = when (it.repeatMode) {
-                                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                            else -> Player.REPEAT_MODE_OFF
-                                        }
+                            TextButton(onClick = {
+                                controller?.let {
+                                    it.repeatMode = when (it.repeatMode) {
+                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                        else -> Player.REPEAT_MODE_OFF
                                     }
-                                }) {
-                                    Text(when (controller?.repeatMode) {
-                                        Player.REPEAT_MODE_ALL -> "Repeat all"
-                                        Player.REPEAT_MODE_ONE -> "Repeat one"
-                                        else -> "Repeat off"
-                                    }, color = if (controller?.repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, fontSize = 10.sp)
                                 }
+                            }) {
+                                Text(when (controller?.repeatMode) {
+                                    Player.REPEAT_MODE_ALL -> "Repeat all"
+                                    Player.REPEAT_MODE_ONE -> "Repeat one"
+                                    else -> "Repeat off"
+                                }, color = if (controller?.repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, fontSize = 9.sp)
                             }
                         }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Turn the crown to adjust volume", color = Muted, fontSize = 10.sp)
+                    }
+                    Text("Rotate crown for volume", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(bottom = 2.dp))
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Button(onClick = { refreshLibrary() }, enabled = !scanning, modifier = Modifier.weight(1f)) {
-                            Text(if (scanning) "Scanning" else "Refresh")
+                    Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("YOUR LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                            Text("Podcasts & audio", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Button(onClick = { refreshLibrary() }, modifier = Modifier.weight(1f)) {
-                            Text("Scan Podcasts")
+                        TextButton(onClick = { refreshLibrary() }, enabled = !scanning) {
+                            Text(if (scanning) "Scanning…" else "↻ Scan", color = if (scanning) Muted else Accent, fontSize = 11.sp)
                         }
                     }
                     if (tracks.isEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(if (scanning) "Looking for audio…" else "No audio found",
-                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Sync audio to Music/Podcasts with Podcast Manager, then scan again.",
-                            color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        if (!permissionState.value) {
-                            TextButton(onClick = onRequestPermission) { Text("Allow media access") }
+                        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            ArtworkTile(null, Modifier.size(74.dp), 34)
+                            Spacer(Modifier.height(8.dp))
+                            Text(if (scanning) "Finding your episodes…" else "Your library is empty",
+                                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Sync podcasts to Music/Podcasts, then scan.", color = Muted, fontSize = 10.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (!permissionState.value) TextButton(onClick = onRequestPermission) { Text("Allow media access") }
                         }
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(bottom = 8.dp)
-                        ) {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp),
+                            contentPadding = PaddingValues(bottom = 6.dp)) {
                             itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))
-                                ) {
-                                    TextButton(
-                                        onClick = { playAt(index) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                                                    .background(Color(0xFF293447)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (track.artworkUri != null) {
-                                                    AsyncImage(
-                                                        model = track.artworkUri,
-                                                        contentDescription = null,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
-                                                    )
-                                                } else {
-                                                    Text("♫", color = Accent, fontSize = 19.sp)
-                                                }
-                                            }
-                                            Spacer(Modifier.width(9.dp))
-                                            Column(Modifier.weight(1f)) {
-                                                Text(track.title, color = Color.White, fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(track.artist ?: track.album ?: "Audio file", color = Muted,
-                                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            Text("›", color = Accent, fontSize = 21.sp)
+                                TextButton(onClick = { playAt(index) },
+                                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        ArtworkTile(track.artworkUri, Modifier.size(43.dp), 21)
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(track.artist ?: track.album ?: "Podcast episode", color = Muted, fontSize = 9.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
+                                        Text("›", color = Accent, fontSize = 20.sp)
                                     }
                                 }
                             }
                         }
                     }
-
-                    // Keep essential playback controls visible while browsing the library.
-                    if ((controller?.mediaItemCount ?: 0) > 0) {
-                        val miniArtwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(Panel, RoundedCornerShape(17.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF293447)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (miniArtwork != null) {
-                                    AsyncImage(
-                                        model = miniArtwork,
-                                        contentDescription = "Current episode artwork",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Text("♫", color = Accent, fontSize = 20.sp)
-                                }
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    currentTitle ?: "Now playing",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    currentArtist ?: "Audio",
-                                    color = Muted,
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            TextButton(onClick = {
-                                if (isPlaying) controller?.pause() else controller?.play()
-                            }) {
-                                Text(if (isPlaying) "Ⅱ" else "▶", color = Accent, fontSize = 17.sp)
-                            }
-                            TextButton(onClick = { controller?.seekToNextMediaItem() }) {
-                                Text("»", color = Color.White, fontSize = 19.sp)
-                            }
-                        }
+                    if (hasQueue) {
+                        MiniPlayer(currentTitle ?: "Now playing", currentArtist ?: "Audio", artwork, isPlaying,
+                            onOpen = { selectedTab = "Playing" },
+                            onToggle = { if (isPlaying) controller?.pause() else controller?.play() },
+                            onNext = { controller?.seekToNextMediaItem() })
                     }
                 }
             }
@@ -511,17 +380,55 @@ private fun PlayerApp(
 }
 
 @Composable
-private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier.background(if (selected) Accent else Panel, RoundedCornerShape(50))
-    ) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-            Text(label, color = if (selected) Ink else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+private fun CompactTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = modifier.background(if (selected) Accent else Panel, RoundedCornerShape(50)).height(34.dp)) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(label, color = if (selected) Ink else Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+@Composable
+private fun ArtworkTile(uri: Uri?, modifier: Modifier = Modifier, iconSize: Int = 24) {
+    Box(modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF202D40)), contentAlignment = Alignment.Center) {
+        if (uri != null) AsyncImage(model = uri, contentDescription = "Episode artwork",
+            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text("♫", color = Accent, fontSize = iconSize.sp)
+    }
+}
+
+@Composable
+private fun TransportControl(symbol: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled,
+        modifier = Modifier.size(if (primary) 54.dp else 42.dp).background(if (primary) Accent else Panel, CircleShape)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(symbol, color = if (primary) Ink else Color.White, fontSize = if (primary) 21.sp else 17.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(
+    title: String, artist: String, artwork: Uri?, isPlaying: Boolean,
+    onOpen: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onOpen, modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ArtworkTile(artwork, Modifier.size(34.dp), 18)
+                Spacer(Modifier.width(7.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(artist, color = Muted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        TextButton(onClick = onToggle) { Text(if (isPlaying) "Ⅱ" else "▶", color = Accent, fontSize = 16.sp) }
+        TextButton(onClick = onNext) { Text("»", color = Color.White, fontSize = 18.sp) }
+    }
+}
 
 private fun formatTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
