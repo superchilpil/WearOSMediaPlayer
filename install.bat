@@ -1,17 +1,21 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 
 set "PACKAGE=com.jtg.wearosmediaplayer"
 set "APK=%~1"
+if not defined APK if exist "%~dp0wearApp-debug.apk" set "APK=%~dp0wearApp-debug.apk"
 if not defined APK if exist "%~dp0app-debug.apk" set "APK=%~dp0app-debug.apk"
-if not defined APK set "APK=%~dp0app\build\outputs\apk\debug\app-debug.apk"
-if not exist "%APK%" (
-    set "APK="
-    for /r "%~dp0" %%F in (app-debug.apk) do if not defined APK set "APK=%%F"
+if not defined APK (
+    set "APK_COUNT=0"
+    for %%F in ("%~dp0*.apk") do if exist "%%~fF" (
+        set /a APK_COUNT+=1
+        set "APK=%%~fF"
+    )
+    if not "!APK_COUNT!"=="1" set "APK="
 )
 if not defined APK (
-    echo ERROR: app-debug.apk was not found.
-    echo Build first with: gradle :app:assembleDebug
+    echo ERROR: Could not identify exactly one APK beside install.bat.
+    echo Build first with: gradlew :wearApp:assembleDebug
     echo Or download and extract the test workflow artifact.
     echo Pass an APK path: install-apk.bat "C:\path\to\app-debug.apk"
     exit /b 1
