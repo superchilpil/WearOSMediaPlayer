@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.rotary.onPreRotaryScrollEvent
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +51,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import androidx.wear.compose.material3.TimeText
 import com.google.common.util.concurrent.ListenableFuture
+import coil.compose.AsyncImage
 import com.jtg.wearosmediaplayer.library.AudioItem
 import com.jtg.wearosmediaplayer.library.AudioLibrary
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +224,7 @@ private fun PlayerApp(
                         .setTitle(track.title)
                         .setArtist(track.artist ?: "Unknown artist")
                         .setAlbumTitle(track.album)
+                        .setArtworkUri(track.artworkUri)
                         .build()
                 ).build()
         }
@@ -287,8 +291,22 @@ private fun PlayerApp(
                             Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(Modifier.size(92.dp).background(Color(0xFF293447), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                                Text("♫", color = Accent, fontSize = 48.sp)
+                            Box(
+                                Modifier.size(92.dp).clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xFF293447)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val artwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
+                                if (artwork != null) {
+                                    AsyncImage(
+                                        model = artwork,
+                                        contentDescription = "Album artwork",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text("♫", color = Accent, fontSize = 48.sp)
+                                }
                             }
                             Spacer(Modifier.height(12.dp))
                             Text(currentTitle ?: "Nothing playing", color = Color.White,
