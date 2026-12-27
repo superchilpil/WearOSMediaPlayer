@@ -5,25 +5,34 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.rotary.onPreRotaryScrollEvent
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -42,31 +51,55 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.jtg.wearosmediaplayer.library.AudioItem
 import com.jtg.wearosmediaplayer.library.AudioLibrary
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val Ink = Color(0xFF080B12)
+private val Panel = Color(0xFF171D2A)
+private val Accent = Color(0xFFB7F36B)
+private val Muted = Color(0xFF9AA6B8)
 
 class MainActivity : ComponentActivity() {
     private val permissionState = mutableStateOf(false)
+    private val folderUriState = mutableStateOf<String?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val controllerState = mutableStateOf<MediaController?>(null)
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionState.value = granted
+    ) { permissionState.value = it }
+
+    private val folderPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, IntentFlags.READ)
+                getSharedPreferences("library", MODE_PRIVATE).edit()
+                    .putString("podcast_tree_uri", uri.toString()).apply()
+                folderUriState.value = uri.toString()
+            } catch (_: SecurityException) {
+                folderUriState.value = uri.toString()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        permissionState.value = hasAudioPermission()
+        folderUriState.value = getSharedPreferences("library", MODE_PRIVATE)
+            .getString("podcast_tree_uri", null)
         setContent {
             MaterialTheme {
                 PlayerApp(
                     controllerState = controllerState,
                     permissionState = permissionState,
-                    onRequestPermission = { requestAudioPermission() }
+                    folderUri = folderUriState.value,
+                    onRequestPermission = { requestAudioPermission() },
+                    onChooseFolder = { folderPicker.launch(null) }
                 )
             }
         }
-        permissionState.value = hasAudioPermission()
         if (!permissionState.value) requestAudioPermission()
     }
 
@@ -76,11 +109,8 @@ class MainActivity : ComponentActivity() {
         val future = MediaController.Builder(this, token).buildAsync()
         controllerFuture = future
         future.addListener({
-            try {
-                controllerState.value = future.get()
-            } catch (_: Exception) {
-                controllerState.value = null
-            }
+            try { controllerState.value = future.get() }
+            catch (_: Exception) { controllerState.value = null }
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -97,21 +127,20 @@ class MainActivity : ComponentActivity() {
             permissionState.value = true
             return
         }
-        val permission = if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        permissionLauncher.launch(permission)
+        permissionLauncher.launch(
+            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+            else Manifest.permission.READ_EXTERNAL_STORAGE
+        )
     }
 
     private fun hasAudioPermission(): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
         return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private object IntentFlags {
+        const val READ = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
     }
 }
 
@@ -119,7 +148,9 @@ class MainActivity : ComponentActivity() {
 private fun PlayerApp(
     controllerState: MutableState<MediaController?>,
     permissionState: MutableState<Boolean>,
-    onRequestPermission: () -> Unit
+    folderUri: String?,
+    onRequestPermission: () -> Unit,
+    onChooseFolder: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -128,11 +159,15 @@ private fun PlayerApp(
     var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
     var scanning by remember { mutableStateOf(false) }
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
+    var selectedTab by remember { mutableStateOf("Library") }
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
     var playbackRevision by remember(controller) { mutableIntStateOf(0) }
     val currentTitle = remember(playbackRevision, controller) {
         controller?.currentMediaItem?.mediaMetadata?.title?.toString()
+    }
+    val currentArtist = remember(playbackRevision, controller) {
+        controller?.currentMediaItem?.mediaMetadata?.artist?.toString()
     }
     val isPlaying = remember(playbackRevision, controller) { controller?.isPlaying == true }
 
@@ -146,12 +181,18 @@ private fun PlayerApp(
         onDispose { controller.removeListener(listener) }
     }
 
-    LaunchedEffect(permissionState.value) {
-        if (permissionState.value) {
-            scanning = true
-            tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
+    fun refreshLibrary() {
+        scanning = true
+        scope.launch {
+            tracks = withContext(Dispatchers.IO) {
+                AudioLibrary().scan(context, folderUri?.let(Uri::parse))
+            }
             scanning = false
         }
+    }
+
+    LaunchedEffect(permissionState.value, folderUri) {
+        if (permissionState.value || folderUri != null) refreshLibrary()
     }
 
     fun playAt(index: Int) {
@@ -166,21 +207,21 @@ private fun PlayerApp(
                         .setArtist(track.artist ?: "Unknown artist")
                         .setAlbumTitle(track.album)
                         .build()
-                )
-                .build()
+                ).build()
         }
         if (queue.isNotEmpty()) {
             activeController.setMediaItems(queue, index.coerceIn(queue.indices), C.TIME_UNSET)
             activeController.prepare()
             activeController.play()
+            selectedTab = "Playing"
         }
     }
 
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold {
             Column(
-                Modifier
-                    .fillMaxSize()
+                Modifier.fillMaxSize()
+                    .background(Ink)
                     .focusRequester(focusRequester)
                     .onPreRotaryScrollEvent { event ->
                         volumeAccumulator += event.verticalScrollPixels
@@ -197,60 +238,149 @@ private fun PlayerApp(
                         }
                         if (changed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         true
-                    }
-                    .focusable()
-                    .padding(horizontal = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    }.focusable().padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                Text("Wear OS Media Player", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    currentTitle ?: "Offline audio player",
-                    maxLines = 1
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = {
-                        if (isPlaying) controller?.pause()
-                        else if ((controller?.mediaItemCount ?: 0) > 0) controller?.play()
-                        else if (tracks.isNotEmpty()) playAt(0)
-                    }) {
-                        Text(if (isPlaying) "Pause" else "Play")
+
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("AUDIO", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("Your library", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
-                    Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
+                    Surface(shape = CircleShape, color = Panel) {
+                        Text(if (scanning) "…" else "${tracks.size}", color = Accent,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = {
-                        if (!permissionState.value) onRequestPermission() else {
-                            scanning = true
-                            scope.launch {
-                                tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
-                                scanning = false
+
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TabPill("Library", selectedTab == "Library", Modifier.weight(1f)) { selectedTab = "Library" }
+                    TabPill("Playing", selectedTab == "Playing", Modifier.weight(1f)) { selectedTab = "Playing" }
+                }
+
+                if (selectedTab == "Playing") {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = Panel
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 14.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF293447)) {
+                                Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+                                    Text("♫", color = Accent, fontSize = 48.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(currentTitle ?: "Nothing playing", color = Color.White,
+                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(currentArtist ?: "Choose something from your library", color = Muted,
+                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(14.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
+                                Button(onClick = {
+                                    if (isPlaying) controller?.pause()
+                                    else if ((controller?.mediaItemCount ?: 0) > 0) controller?.play()
+                                    else if (tracks.isNotEmpty()) playAt(0)
+                                }) { Text(if (isPlaying) "Pause" else "Play") }
+                                Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
                             }
                         }
-                    }, enabled = !scanning) {
-                        Text(if (scanning) "Scanning…" else "Scan library")
                     }
-                    Button(onClick = {
-                        AudioLibrary().requestPodcastFolder(context)
-                    }) { Text("Add folder") }
-                }
-                Text("Tracks: ${tracks.size}")
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
-                        TextButton(
-                            onClick = { playAt(index) },
-                            modifier = Modifier.fillMaxWidth()
+                    Spacer(Modifier.height(8.dp))
+                    Text("Turn the crown to adjust volume", color = Muted, fontSize = 10.sp)
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(onClick = { refreshLibrary() }, enabled = !scanning, modifier = Modifier.weight(1f)) {
+                            Text(if (scanning) "Scanning" else "Refresh")
+                        }
+                        Button(onClick = onChooseFolder, modifier = Modifier.weight(1f)) {
+                            Text(if (folderUri == null) "Choose folder" else "Podcast folder")
+                        }
+                    }
+                    if (tracks.isEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(if (scanning) "Looking for audio…" else "No audio found",
+                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (folderUri == null) "Choose your Music or Podcasts folder to add synced files."
+                            else "Check that audio files are inside the selected folder.",
+                            color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        if (!permissionState.value) {
+                            TextButton(onClick = onRequestPermission) { Text("Allow media access") }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(track.title, maxLines = 1)
-                                Text(track.artist ?: "Unknown artist", maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                            itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(15.dp),
+                                    color = Panel
+                                ) {
+                                    TextButton(
+                                        onClick = { playAt(index) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF293447)) {
+                                                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                                                    Text("♫", color = Accent, fontSize = 19.sp)
+                                                }
+                                            }
+                                            Spacer(Modifier.width(9.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(track.title, color = Color.White, fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(track.artist ?: track.album ?: "Audio file", color = Muted,
+                                                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Text("›", color = Accent, fontSize = 21.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier,
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) Accent else Panel
+    ) {
+        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text(label, color = if (selected) Ink else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
