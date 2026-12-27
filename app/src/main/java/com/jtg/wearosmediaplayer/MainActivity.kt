@@ -370,19 +370,6 @@ private fun PlayerApp(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 3.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PlayerUtilityButton("≡", description = "Library") {
-                                scope.launch { pagerState.animateScrollToPage(0) }
-                            }
-                            Spacer(Modifier.width(18.dp))
-                            PlayerUtilityButton("•••", description = "Settings") {
-                                scope.launch { pagerState.animateScrollToPage(2) }
-                            }
-                        }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
