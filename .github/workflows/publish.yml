@@ -1,0 +1,86 @@
+name: Publish WearOSMediaPlayer Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wearosmediaplayer-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine release version
+        id: version
+        shell: pwsh
+        run: |
+          git fetch --force --tags
+          if ("${{ github.event_name }}" -eq "push") {
+            $version = "${{ github.ref_name }}".TrimStart('v')
+          } else {
+            $tags = @(git tag --list "v*" | ForEach-Object {
+              $value = $_.TrimStart('v')
+              try { [version]$value } catch { $null }
+            } | Where-Object { $_ -ne $null } | Sort-Object)
+            if ($tags.Count -eq 0) { $version = "0.1.0" }
+            else { $latest = $tags[-1]; $version = "$($latest.Major).$($latest.Minor).$($latest.Build + 1)" }
+          }
+          $tag = "v$version"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Preparing release $tag"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install Android SDK packages
+        shell: pwsh
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
+      - name: Test before publishing
+        shell: pwsh
+        run: |
+          gradle testDebugUnitTest --no-daemon --stacktrace
+          if ($LASTEXITCODE -ne 0) { throw "Unit tests failed; release cancelled." }
+      - name: Build release APK
+        shell: pwsh
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace -PappVersionName=${{ steps.version.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { throw "Release APK build failed." }
+          $apk = "app/build/outputs/apk/release/app-release-unsigned.apk"
+          if (-not (Test-Path $apk)) { throw "Expected release APK was not generated: $apk" }
+          Copy-Item $apk "WearOSMediaPlayer-${{ steps.version.outputs.version }}.apk" -Force
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WearOSMediaPlayer-${{ steps.version.outputs.version }}
+          path: WearOSMediaPlayer-${{ steps.version.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: WearOSMediaPlayer ${{ steps.version.outputs.version }}
+          files: WearOSMediaPlayer-${{ steps.version.outputs.version }}.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
