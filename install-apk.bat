@@ -12,12 +12,11 @@ if not exist "%APK%" (
 if not defined APK (
     echo ERROR: app-debug.apk was not found.
     echo Build first with: gradle :app:assembleDebug
-    echo Or download the test workflow artifact into this folder.
+    echo Or download and extract the test workflow artifact.
     echo Pass an APK path: install-apk.bat "C:\path\to\app-debug.apk"
     exit /b 1
 )
 
-rem Read the same ADB override used by Pixel Watch Podcast Manager.
 set "ADB="
 set "SETTINGS=%LOCALAPPDATA%\PixelWatchPodcastManager\settings.json"
 if exist "%SETTINGS%" (
@@ -54,11 +53,38 @@ if not defined SERIAL (
 )
 
 echo Installing to %SERIAL%...
-"%ADB%" -s "%SERIAL%" install -r "%APK%"
+set "INSTALL_LOG=%TEMP%\wearosmediaplayer-install.log"
+"%ADB%" -s "%SERIAL%" install -r -d "%APK%" > "%INSTALL_LOG%" 2>&1
+if not errorlevel 1 goto launch
+
+type "%INSTALL_LOG%"
+findstr /C:"INSTALL_FAILED_UPDATE_INCOMPATIBLE" "%INSTALL_LOG%" >nul
+if not errorlevel 1 goto signature_recovery
+echo ERROR: APK installation failed. See the ADB output above.
+exit /b 1
+
+:signature_recovery
+echo.
+echo The installed app was signed with a different debug certificate.
+echo Trying to preserve its app data while replacing the certificate...
+"%ADB%" -s "%SERIAL%" uninstall -k %PACKAGE%
 if errorlevel 1 (
-    echo ERROR: APK installation failed.
-    exit /b 1
+    echo Could not preserve app data. Removing the old installation...
+    "%ADB%" -s "%SERIAL%" uninstall %PACKAGE%
+    if errorlevel 1 exit /b 1
 )
+"%ADB%" -s "%SERIAL%" install "%APK%"
+if errorlevel 1 (
+    echo Retained-data replacement failed. Reinstalling cleanly...
+    "%ADB%" -s "%SERIAL%" uninstall %PACKAGE% >nul 2>&1
+    "%ADB%" -s "%SERIAL%" install "%APK%"
+    if errorlevel 1 (
+        echo ERROR: APK installation failed after clean reinstall.
+        exit /b 1
+    )
+)
+
+:launch
 echo Launching WearOSMediaPlayer...
 "%ADB%" -s "%SERIAL%" shell monkey -p %PACKAGE% 1
 echo Install complete.
