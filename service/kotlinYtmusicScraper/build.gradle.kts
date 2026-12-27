@@ -90,6 +90,8 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
 
     implementation(project(":common"))
+    // Android-only J2V8 fork: includes 16 KB-aligned native libraries and the API 28 loader fix.
+    implementation("io.github.k4k7us23:j2v8:1.1")
     implementation(libs.play.services.wearable)
 
     implementation(libs.ktor.client.core)
