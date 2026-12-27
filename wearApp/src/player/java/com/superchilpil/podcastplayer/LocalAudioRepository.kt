@@ -2,7 +2,10 @@ package com.superchilpil.podcastplayer
 
 import android.content.ContentUris
 import android.content.Context
+import android.net.Uri
 import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONObject
 
 data class PodcastEpisode(
     val id: Long,
@@ -17,7 +20,7 @@ data class PodcastEpisode(
 )
 
 class LocalAudioRepository(private val context: Context) {
-    fun scan(): List<PodcastEpisode> {
+    fun scan(sidecarFolderUri: Uri? = null): List<PodcastEpisode> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -68,6 +71,48 @@ class LocalAudioRepository(private val context: Context) {
                 )
             }
         }
-        return episodes
+        return sidecarFolderUri?.let { applySidecars(episodes, it) } ?: episodes
     }
+
+    private fun applySidecars(episodes: List<PodcastEpisode>, treeUri: Uri): List<PodcastEpisode> {
+        val root = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: return episodes
+        val sidecarRoot = root.findFile(".wearosmediaplayer") ?: return episodes
+        val metadataFolder = sidecarRoot.findFile("episodes") ?: return episodes
+        val thumbnailsFolder = sidecarRoot.findFile("thumbnails")
+        val metadataFiles = runCatching { metadataFolder.listFiles().toList() }.getOrDefault(emptyList())
+
+        val updates = mutableMapOf<Long, PodcastEpisode>()
+        metadataFiles.filter { it.isFile && it.name?.endsWith(".json", true) == true }.forEach { document ->
+            val metadata = runCatching {
+                context.contentResolver.openInputStream(document.uri)?.bufferedReader()?.use { JSONObject(it.readText()) }
+            }.getOrNull() ?: return@forEach
+            val videoId = metadata.firstText("youtubeId", "videoId", "id")
+                .ifBlank { document.name.orEmpty().substringBeforeLast('.') }
+            val audioPath = metadata.firstText("audioFile", "audioPath", "filePath", "filename")
+            val audioName = audioPath.substringAfterLast('/').substringAfterLast('\\')
+            val episode = episodes.firstOrNull { candidate ->
+                (videoId.isNotBlank() && candidate.path.contains("[$videoId]")) ||
+                    (audioName.isNotBlank() && candidate.path.endsWith(audioName, ignoreCase = true))
+            } ?: return@forEach
+
+            val thumbnailPath = metadata.firstText("thumbnailPath", "thumbnail", "artworkPath", "imagePath")
+            val thumbnailName = thumbnailPath.substringAfterLast('/').substringAfterLast('\\')
+            val thumbnail = thumbnailsFolder?.let { folder ->
+                sequenceOf(
+                    thumbnailName.takeIf(String::isNotBlank),
+                    "$videoId.jpg", "$videoId.jpeg", "$videoId.png", "$videoId.webp",
+                ).filterNotNull().mapNotNull(folder::findFile).firstOrNull { it.isFile }
+            }
+            updates[episode.id] = episode.copy(
+                title = metadata.firstText("title", "episodeTitle").ifBlank { episode.title },
+                artist = metadata.firstText("channel", "podcast", "show").ifBlank { episode.artist },
+                playlist = metadata.firstText("playlist", "playlistName").ifBlank { episode.playlist },
+                artworkUri = thumbnail?.uri?.toString() ?: episode.artworkUri,
+            )
+        }
+        return episodes.map { updates[it.id] ?: it }
+    }
+
+    private fun JSONObject.firstText(vararg keys: String): String =
+        keys.firstNotNullOfOrNull { key -> optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
 }

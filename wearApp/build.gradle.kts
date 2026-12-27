@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.datastore.preferences)
     implementation(libs.core.ktx)
+    implementation("androidx.documentfile:documentfile:1.1.0")
 
     debugImplementation(libs.ui.tooling)
     debugImplementation(libs.wear.compose.ui.tooling)

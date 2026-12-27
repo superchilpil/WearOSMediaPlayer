@@ -2,12 +2,16 @@ package com.superchilpil.podcastplayer
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import android.provider.MediaStore
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -84,6 +89,8 @@ class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var hasAudioPermission by mutableStateOf(false)
+    private var sidecarFolderUri by mutableStateOf<String?>(null)
+    private var libraryRefresh by mutableIntStateOf(0)
 
     private val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
         else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -91,16 +98,35 @@ class MainActivity : ComponentActivity() {
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasAudioPermission = it
     }
+    private val sidecarFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            getSharedPreferences("podcast_sidecars", MODE_PRIVATE).edit().putString("tree_uri", uri.toString()).apply()
+            sidecarFolderUri = uri.toString()
+            libraryRefresh++
+        }
+    }
+    private val deleteRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == RESULT_OK) libraryRefresh++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hasAudioPermission = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        sidecarFolderUri = getSharedPreferences("podcast_sidecars", MODE_PRIVATE).getString("tree_uri", null)
         setContent {
             MaterialTheme {
                 PodcastPlayerApp(
                     controller = controller,
                     hasAudioPermission = hasAudioPermission,
                     requestPermission = { permissionRequest.launch(permission) },
+                    sidecarFolderUri = sidecarFolderUri,
+                    chooseSidecarFolder = { sidecarFolderPicker.launch(null) },
+                    libraryRefresh = libraryRefresh,
+                    deleteEpisode = { episode ->
+                        val pending = MediaStore.createDeleteRequest(contentResolver, listOf(Uri.parse(episode.uri)))
+                        deleteRequest.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                    },
                 )
             }
         }
@@ -123,7 +149,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: Boolean, requestPermission: () -> Unit) {
+private fun PodcastPlayerApp(
+    controller: MediaController?,
+    hasAudioPermission: Boolean,
+    requestPermission: () -> Unit,
+    sidecarFolderUri: String?,
+    chooseSidecarFolder: () -> Unit,
+    libraryRefresh: Int,
+    deleteEpisode: (PodcastEpisode) -> Unit,
+) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val repository = remember(context) { LocalAudioRepository(context) }
@@ -143,8 +177,8 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
     var duration by remember { mutableLongStateOf(0L) }
     var queueTitles by remember { mutableStateOf(emptyList<String>()) }
 
-    LaunchedEffect(hasAudioPermission, refresh) {
-        episodes = if (hasAudioPermission) repository.scan() else emptyList()
+    LaunchedEffect(hasAudioPermission, refresh, sidecarFolderUri, libraryRefresh) {
+        episodes = if (hasAudioPermission) repository.scan(sidecarFolderUri?.let(Uri::parse)) else emptyList()
         playlists = playlistStore.all()
     }
     LaunchedEffect(controller) {
@@ -202,6 +236,9 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
                         Text("${episodes.size} episodes", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                         IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, "Refresh library") }
                     }
+                    TextButton(onClick = chooseSidecarFolder) {
+                        Text(if (sidecarFolderUri == null) "Connect Podcast Manager artwork" else "Podcast Manager artwork connected")
+                    }
                     if (episodes.isEmpty()) Text("No audio found in Music/Podcasts.")
                     episodes.forEach { episode ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,6 +263,7 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
                                 }
                             }
                             IconButton(onClick = { episodeToAdd = episode }) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
+                            IconButton(onClick = { deleteEpisode(episode) }) { Icon(Icons.Rounded.Delete, "Delete episode") }
                         }
                     }
                 }
@@ -281,10 +319,11 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
             }
             else -> {
                 Text("WATCH STORAGE", style = MaterialTheme.typography.titleSmall)
-                val stat = remember(refresh) { context.filesDir.usableSpace }
-                Text("Free app storage: ${android.text.format.Formatter.formatFileSize(context, stat)}")
+                val storage = remember(refresh, libraryRefresh) { StatFs(Environment.getDataDirectory().absolutePath) }
+                Text("Free: ${android.text.format.Formatter.formatFileSize(context, storage.availableBytes)}")
+                Text("Total: ${android.text.format.Formatter.formatFileSize(context, storage.totalBytes)}")
                 Text("${episodes.size} audio files indexed from Music/Podcasts.")
-                Text("Use the watch's file manager to remove downloaded episodes. The player never modifies Podcast Manager files.")
+                Text("Select the trash icon beside an episode to remove it. Android asks for confirmation before deleting the file.")
             }
         }
 
