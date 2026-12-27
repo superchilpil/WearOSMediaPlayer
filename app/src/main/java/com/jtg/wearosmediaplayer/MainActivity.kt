@@ -278,7 +278,11 @@ private fun PlayerApp(
                 BackHandler(enabled = pagerState.currentPage > 0) {
                     scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
                 }
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = pagerState.currentPage != 1
+                ) { page ->
                     val selectedTab = when (page) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
                     Column(
                 Modifier.fillMaxSize().padding(contentPadding)
