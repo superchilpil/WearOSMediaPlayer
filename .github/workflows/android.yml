@@ -57,9 +57,13 @@ jobs:
           1. Extract this ZIP on your Windows PC.
           2. Make sure ADB wireless debugging is paired/connected to your watch.
           3. Run install.bat.
+          4. Sync at least one podcast MP3 to the watch using Pixel Watch Podcast Manager,
+             or copy one into /sdcard/Music/Podcasts/.
+          5. Open WearOSMediaPlayer > Podcasts, allow audio access, and select the episode.
 
-          The installer reads the ADB path from Pixel Watch Podcast Manager settings
-          and falls back to its bundled platform-tools location.
+          The first local playback test scans Music/Podcasts/ on the watch. Playlist
+          subfolders are included. The installer reads the ADB path from Pixel Watch
+          Podcast Manager settings and falls back to its bundled platform-tools location.
           EOF
           cd package/watch
           zip -9 -r ../../WearOSMediaPlayer-watch-debug.zip .
