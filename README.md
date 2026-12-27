@@ -45,7 +45,7 @@ You can pass a specific APK as the first argument and an ADB device serial as th
 install-apk.bat "C:\\path\\to\\app-debug.apk" "192.168.1.50:5555"
 ```
 
-The GitHub test workflow runs on a hosted Windows runner and uploads the APK; it cannot access the ADB installation or connected watch on your personal PC. Download the workflow artifact, then run the batch file locally.
+The GitHub test workflow runs on a hosted Windows runner and cannot access the ADB installation or connected watch on your personal PC. Each successful test artifact now includes an `install-bundle` folder containing both `app-debug.apk` and `install-apk.bat`. Download and extract the artifact, open `install-bundle`, connect/authorize your watch with ADB, then double-click `install-apk.bat`. It uses the ADB path configured in Pixel Watch Podcast Manager when available, installs the APK, and launches the app. If more than one ADB device is connected, pass the watch serial as the second argument.
 
 ## Release signing setup
 
