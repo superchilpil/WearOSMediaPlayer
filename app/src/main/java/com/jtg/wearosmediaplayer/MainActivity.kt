@@ -275,6 +275,9 @@ private fun PlayerApp(
                     )
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
                 }
+                BackHandler(enabled = pagerState.currentPage > 0) {
+                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                }
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                     val selectedTab = when (page) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
                     Column(
@@ -300,10 +303,6 @@ private fun PlayerApp(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                BackHandler(enabled = pagerState.currentPage > 0) {
-                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                }
-
                 if (selectedTab == "Settings") {
                     SettingsPage(onRescan = { refreshLibrary() })
                 } else if (selectedTab == "Playing") {
