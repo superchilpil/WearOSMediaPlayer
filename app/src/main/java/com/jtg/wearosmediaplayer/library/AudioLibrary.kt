@@ -146,7 +146,8 @@ class AudioLibrary {
             var current = if (parts.firstOrNull() == "..") {
                 root.findFile(".wearosmediaplayer")?.findFile("thumbnails") ?: return null
             } else root
-            val remaining = if (parts.firstOrNull() == "..") parts.drop(1) else parts
+            val remaining = if (parts.firstOrNull() == ".." && parts.getOrNull(1) == "thumbnails") parts.drop(2)
+                else if (parts.firstOrNull() == "..") parts.drop(1) else parts
             remaining.forEach { part -> current = current.findFile(part) ?: return null }
             current.uri.takeIf { current.isFile }
         } catch (_: Exception) {
