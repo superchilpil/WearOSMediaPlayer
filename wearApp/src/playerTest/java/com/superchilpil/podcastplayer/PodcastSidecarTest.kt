@@ -31,6 +31,7 @@ class PodcastSidecarTest {
         assertEquals("Example Channel", sidecar.channelName)
         assertEquals("My Podcast", sidecar.playlistTitle)
         assertEquals("../thumbnails/abc123.jpg", sidecar.thumbnail)
+        assertEquals("abc123.jpg", sidecar.thumbnailName)
         assertEquals("../../My Podcast/Episode [abc123].mp3", sidecar.audioFile)
     }
 
