@@ -1,77 +1,91 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions
 
-title WearOSMediaPlayer APK Installer
-
-set "SCRIPT_DIR=%~dp0"
+set "PACKAGE=com.jtg.wearosmediaplayer"
 set "APK=%~1"
-set "DEVICE=%~2"
-
-rem When no APK is supplied, use the only APK beside this script (the ZIP layout).
-if not defined APK (
-    set "APK_COUNT=0"
-    for %%F in ("%SCRIPT_DIR%*.apk") do if exist "%%~fF" (
-        set /a APK_COUNT+=1
-        set "APK=%%~fF"
-    )
-    if not "!APK_COUNT!"=="1" (
-        echo [ERROR] Expected exactly one APK beside install.bat, found !APK_COUNT!.
-        echo Usage: install.bat [path-to-apk] [device-serial]
-        exit /b 1
-    )
-)
-
+if not defined APK if exist "%~dp0app-debug.apk" set "APK=%~dp0app-debug.apk"
+if not defined APK set "APK=%~dp0app\build\outputs\apk\debug\app-debug.apk"
 if not exist "%APK%" (
-    echo [ERROR] APK not found: "%APK%"
-    echo Usage: install.bat [path-to-apk] [device-serial]
+    set "APK="
+    for /r "%~dp0" %%F in (app-debug.apk) do if not defined APK set "APK=%%F"
+)
+if not defined APK (
+    echo ERROR: app-debug.apk was not found.
+    echo Build first with: gradle :app:assembleDebug
+    echo Or download and extract the test workflow artifact.
+    echo Pass an APK path: install-apk.bat "C:\path\to\app-debug.apk"
     exit /b 1
 )
 
-rem Read the ADB executable configured by Pixel Watch Podcast Manager.
 set "ADB="
 set "SETTINGS=%LOCALAPPDATA%\PixelWatchPodcastManager\settings.json"
 if exist "%SETTINGS%" (
-    for /f "usebackq delims=" %%A in (`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s=Get-Content -Raw -LiteralPath '%SETTINGS%' | ConvertFrom-Json; if ($s.AdbPath) { [string]$s.AdbPath }"`) do set "ADB=%%A"
+    for /f "delims=" %%A in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $s = Get-Content -Raw -LiteralPath '%SETTINGS%' | ConvertFrom-Json; if ($s.AdbPath) { Write-Output $s.AdbPath } } catch {}"') do set "ADB=%%A"
 )
-
-rem Fallback to Podcast Manager's bundled platform-tools.
 if not defined ADB set "ADB=%LOCALAPPDATA%\PixelWatchPodcastManager\Tools\platform-tools\adb.exe"
-
-rem Fallback to the previously configured standalone platform-tools location.
-if not exist "%ADB%" set "ADB=C:\Users\Admin\Music\Watch Podcasts\platform-tools-latest-windows\adb.exe"
-
 if not exist "%ADB%" (
-    echo [ERROR] Could not find adb.exe.
-    echo Configure AdbPath in "%SETTINGS%" or install platform-tools in:
-    echo "%LOCALAPPDATA%\PixelWatchPodcastManager\Tools\platform-tools"
+    echo ERROR: ADB not found at "%ADB%"
+    echo Check the ADB path in Podcast Manager or install its platform tools.
     exit /b 1
 )
 
 echo Using ADB: "%ADB%"
-echo Installing: "%APK%"
-echo.
 "%ADB%" start-server
-if errorlevel 1 (
-    echo [ERROR] Could not start ADB.
+if errorlevel 1 exit /b 1
+
+set "SERIAL=%~2"
+if not defined SERIAL (
+    for /f "tokens=1,2" %%D in ('"%ADB%" devices') do (
+        if "%%E"=="device" (
+            if defined SERIAL (
+                echo ERROR: More than one authorized ADB device is connected.
+                echo Run "%ADB%" devices and pass the intended serial as argument 2.
+                exit /b 1
+            )
+            set "SERIAL=%%D"
+        )
+    )
+)
+if not defined SERIAL (
+    echo ERROR: No authorized ADB device found. Connect the watch and retry.
+    "%ADB%" devices
     exit /b 1
 )
 
-echo Connected devices:
-"%ADB%" devices
-echo.
+echo Installing to %SERIAL%...
+set "INSTALL_LOG=%TEMP%\wearosmediaplayer-install.log"
+"%ADB%" -s "%SERIAL%" install -r -d "%APK%" > "%INSTALL_LOG%" 2>&1
+if not errorlevel 1 goto launch
 
-if defined DEVICE (
-    "%ADB%" -s "%DEVICE%" install -r "%APK%"
-) else (
-    "%ADB%" install -r "%APK%"
-)
+type "%INSTALL_LOG%"
+findstr /C:"INSTALL_FAILED_UPDATE_INCOMPATIBLE" "%INSTALL_LOG%" >nul
+if not errorlevel 1 goto signature_recovery
+echo ERROR: APK installation failed. See the ADB output above.
+exit /b 1
+
+:signature_recovery
+echo.
+echo The installed app was signed with a different debug certificate.
+echo Trying to preserve its app data while replacing the certificate...
+"%ADB%" -s "%SERIAL%" uninstall -k %PACKAGE%
 if errorlevel 1 (
-    echo.
-    echo [ERROR] Installation failed. If multiple devices are connected, use:
-    echo install.bat "%APK%" DEVICE_SERIAL
-    exit /b 1
+    echo Could not preserve app data. Removing the old installation...
+    "%ADB%" -s "%SERIAL%" uninstall %PACKAGE%
+    if errorlevel 1 exit /b 1
+)
+"%ADB%" -s "%SERIAL%" install "%APK%"
+if errorlevel 1 (
+    echo Retained-data replacement failed. Reinstalling cleanly...
+    "%ADB%" -s "%SERIAL%" uninstall %PACKAGE% >nul 2>&1
+    "%ADB%" -s "%SERIAL%" install "%APK%"
+    if errorlevel 1 (
+        echo ERROR: APK installation failed after clean reinstall.
+        exit /b 1
+    )
 )
 
-echo.
-echo Installation complete.
+:launch
+echo Launching WearOSMediaPlayer...
+"%ADB%" -s "%SERIAL%" shell monkey -p %PACKAGE% 1
+echo Install complete.
 exit /b 0
