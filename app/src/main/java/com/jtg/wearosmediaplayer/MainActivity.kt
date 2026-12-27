@@ -1,57 +1,217 @@
 package com.jtg.wearosmediaplayer
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusable
+import androidx.compose.ui.input.rotary.onPreRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.TimeText
-import androidx.wear.compose.material3.Title
-import androidx.wear.compose.material3.TextButton
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TextButton
+import androidx.wear.compose.material3.TimeText
+import com.google.common.util.concurrent.ListenableFuture
 import com.jtg.wearosmediaplayer.library.AudioItem
 import com.jtg.wearosmediaplayer.library.AudioLibrary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val library = AudioLibrary()
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private val controllerState = mutableStateOf<MediaController?>(null)
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) scanLibrary()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
-                AppScaffold(timeText = { TimeText() }) {
-                    ScreenScaffold {
-                        Column(
-                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                PlayerApp(
+                    controllerState = controllerState,
+                    onRequestPermission = { requestAudioPermission() }
+                )
+            }
+        }
+        requestAudioPermission()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val token = SessionToken(this, ComponentName(this, com.jtg.wearosmediaplayer.playback.PlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            try {
+                controllerState.value = future.get()
+            } catch (_: Exception) {
+                controllerState.value = null
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    override fun onStop() {
+        controllerState.value?.release()
+        controllerState.value = null
+        controllerFuture?.cancel(false)
+        controllerFuture = null
+        super.onStop()
+    }
+
+    private fun requestAudioPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            scanLibrary()
+        }
+    }
+
+    private fun scanLibrary() {
+        // Scanning is triggered from the UI as well; the initial scan is intentionally lightweight.
+    }
+}
+
+@Composable
+private fun PlayerApp(
+    controllerState: MutableState<MediaController?>,
+    onRequestPermission: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val focusRequester = remember { FocusRequester() }
+    var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
+    var scanning by remember { mutableStateOf(false) }
+    var volumeAccumulator by remember { mutableFloatStateOf(0f) }
+    val controller = controllerState.value
+    val scope = rememberCoroutineScope()
+
+    fun playAt(index: Int) {
+        val activeController = controllerState.value ?: return
+        val queue = tracks.map { track ->
+            MediaItem.Builder()
+                .setMediaId(track.uri.toString())
+                .setUri(track.uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(track.title)
+                        .setArtist(track.artist ?: "Unknown artist")
+                        .setAlbumTitle(track.album)
+                        .build()
+                )
+                .build()
+        }
+        if (queue.isNotEmpty()) {
+            activeController.setMediaItems(queue, index.coerceIn(queue.indices), C.TIME_UNSET)
+            activeController.prepare()
+            activeController.play()
+        }
+    }
+
+    AppScaffold(timeText = { TimeText() }) {
+        ScreenScaffold {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(focusRequester)
+                    .onPreRotaryScrollEvent { event ->
+                        volumeAccumulator += event.verticalScrollPixels
+                        var changed = false
+                        while (volumeAccumulator >= 24f) {
+                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
+                            volumeAccumulator -= 24f
+                            changed = true
+                        }
+                        while (volumeAccumulator <= -24f) {
+                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
+                            volumeAccumulator += 24f
+                            changed = true
+                        }
+                        if (changed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        true
+                    }
+                    .focusable()
+                    .padding(horizontal = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                Text("Wear OS Media Player", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    controller?.currentMediaItem?.mediaMetadata?.title?.toString()
+                        ?: "Offline audio player",
+                    maxLines = 1
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = {
+                        if (controller?.isPlaying == true) controller.pause()
+                        else if (controller?.mediaItemCount ?: 0 > 0) controller?.play()
+                        else if (tracks.isNotEmpty()) playAt(0)
+                    }) {
+                        Text(if (controller?.isPlaying == true) "Pause" else "Play")
+                    }
+                    Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
+                    Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = {
+                        onRequestPermission()
+                        scanning = true
+                        scope.launch {
+                            tracks = withContext(Dispatchers.IO) { AudioLibrary().scan(context) }
+                            scanning = false
+                        }
+                    }, enabled = !scanning) {
+                        Text(if (scanning) "Scanning…" else "Scan library")
+                    }
+                    Button(onClick = {
+                        AudioLibrary().requestPodcastFolder(context)
+                    }) { Text("Add folder") }
+                }
+                Text("Tracks: ${tracks.size}")
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
+                        TextButton(
+                            onClick = { playAt(index) },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Title { Text("Media Player") }
-                            Text("Offline audio")
-                            Button(onClick = { tracks = library.scan(this@MainActivity) }) {
-                                Text("Scan library")
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(track.title, maxLines = 1)
+                                Text(track.artist ?: "Unknown artist", maxLines = 1, style = MaterialTheme.typography.labelSmall)
                             }
-                            Button(onClick = { library.requestPodcastFolder(this@MainActivity) }) {
-                                Text("Add Podcasts folder")
-                            }
-                            LazyColumn {
-                                items(tracks.take(40)) { track ->
-                                    TextButton(onClick = { /* Playback controller is the next milestone. */ }) {
-                                        Text(track.title)
-                                    }
-                                }
-                            }
-                            Text("Found: ${tracks.size} tracks")
                         }
                     }
                 }
