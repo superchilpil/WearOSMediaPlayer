@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.focusable
@@ -203,6 +204,7 @@ private fun PlayerApp(
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
     var folderScrollAccumulator by remember { mutableFloatStateOf(0f) }
     val folderListState = rememberLazyListState()
+    val libraryTabsScroll = rememberScrollState()
     val pagerState = rememberPagerState(pageCount = { 3 })
     val selectedTab = when (pagerState.currentPage) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
     var currentDirectory by remember { mutableStateOf("") }
@@ -294,12 +296,12 @@ private fun PlayerApp(
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
                 }
                 BackHandler(enabled = pagerState.currentPage > 0) {
-                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                    scope.launch { pagerState.animateScrollToPage(0) }
                 }
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = pagerState.currentPage != 1
+                    userScrollEnabled = false
                 ) { page ->
                     val selectedTab = when (page) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
                     Column(
@@ -344,7 +346,7 @@ private fun PlayerApp(
                     SettingsPage(onRescan = { refreshLibrary() })
                 } else if (selectedTab == "Playing") {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 7.dp),
+                        Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Spacer(Modifier.height(5.dp))
@@ -369,33 +371,16 @@ private fun PlayerApp(
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
-                        Spacer(Modifier.height(13.dp))
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                            Box(
-                                Modifier.fillMaxWidth().height(3.dp)
-                                    .background(Color.White.copy(alpha = 0.28f), CircleShape)
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
-                                        .background(Color(0xFFFF7138), CircleShape)
-                                )
-                            }
-                            Spacer(Modifier.height(5.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatTime(position), color = Color(0xFFE6DAD0), fontSize = 9.sp)
-                                Text(formatTime(duration), color = Color(0xFFE6DAD0), fontSize = 9.sp)
-                            }
-                        }
                         Spacer(Modifier.weight(1f))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlayerSideControl("◀|", enabled = hasQueue) {
+                            PlayerSideControl("◀|", enabled = hasQueue, size = 64.dp) {
                                 controller?.seekToPreviousMediaItem()
                             }
-                            Spacer(Modifier.width(13.dp))
+                            Spacer(Modifier.width(9.dp))
                             PlayerPlayPauseButton(
                                 isPlaying = isPlaying,
                                 enabled = hasQueue || tracks.isNotEmpty(),
@@ -412,18 +397,21 @@ private fun PlayerApp(
                                 }
                             )
                             Spacer(Modifier.width(13.dp))
-                            PlayerSideControl("|▶", enabled = hasQueue) {
+                            PlayerSideControl("|▶", enabled = hasQueue, size = 64.dp) {
                                 controller?.seekToNextMediaItem()
                             }
                         }
                         Spacer(Modifier.weight(1f))
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        CompactTab("Library", true, Modifier.weight(1f)) { scope.launch { pagerState.animateScrollToPage(0) } }
-                        CompactTab("Playing", false, Modifier.weight(1f)) {
-                            if (hasQueue) scope.launch { pagerState.animateScrollToPage(1) }
-                            else if (tracks.isNotEmpty()) playAt(0)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(libraryTabsScroll).padding(bottom = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        CompactTab("Library", true, Modifier.width(82.dp)) { scope.launch { pagerState.animateScrollToPage(0) } }
+                        CompactTab("Media Player", false, Modifier.width(104.dp)) {
+                            scope.launch { pagerState.animateScrollToPage(1) }
+                        }
+                        CompactTab("Settings", false, Modifier.width(82.dp)) {
+                            scope.launch { pagerState.animateScrollToPage(2) }
                         }
                     }
                     if (tracks.isEmpty()) {
@@ -565,11 +553,11 @@ private fun ArtworkTile(uri: Uri?, modifier: Modifier = Modifier, iconSize: Int 
 }
 
 @Composable
-private fun PlayerSideControl(symbol: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun PlayerSideControl(symbol: String, enabled: Boolean = true, size: androidx.compose.ui.unit.Dp = 48.dp, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(48.dp)
+        modifier = Modifier.size(size)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
@@ -596,7 +584,7 @@ private fun PlayerPlayPauseButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        modifier = Modifier.size(76.dp)
+        modifier = Modifier.size(84.dp)
             .background(Color(0xFFFF7138), CircleShape)
             .oneHandedGesture(
                 gestureConfiguration = gestureConfiguration,
