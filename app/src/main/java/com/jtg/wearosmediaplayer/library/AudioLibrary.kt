@@ -47,7 +47,7 @@ class AudioLibrary {
         }
 
         if (treeUri != null) {
-            scanTree(context, treeUri).forEach { found.putIfAbsent(it.uri.toString(), it) }
+            scanTree(context, treeUri).forEach { found[it.uri.toString()] = it }
         }
         return found.values.sortedBy { it.title.lowercase(Locale.getDefault()) }
     }
