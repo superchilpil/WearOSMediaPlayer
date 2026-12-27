@@ -9,5 +9,6 @@ data class AudioItem(
     val album: String?,
     val durationMs: Long,
     val albumId: Long,
-    val relativePath: String?
+    val relativePath: String?,
+    val artworkUri: Uri? = null
 )
