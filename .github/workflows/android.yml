@@ -62,19 +62,16 @@ jobs:
              Keep playlist folders beneath Podcasts; the player groups by folder.
           5. Open Podcasts and grant audio access.
 
-          Podcast Manager currently stores artwork and episode metadata as sidecars
-          beneath .wearosmediaplayer. Sidecar artwork integration is being added;
-          embedded MediaStore album artwork is shown when available.
+          When available, Podcast Manager sidecar metadata and thumbnails are supported
+          by selecting the sidecar folder in the player.
           EOF
-          cd package/watch
-          zip -9 -r ../../Podcasts-watch-debug.zip .
 
       - name: Upload watch testing ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Podcasts-watch-debug
           if-no-files-found: error
-          path: Podcasts-watch-debug.zip
+          path: package/watch/
           retention-days: 30
 
       - name: Upload test and lint reports
