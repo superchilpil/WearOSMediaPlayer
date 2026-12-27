@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
-import org.json.JSONObject
 
 data class PodcastEpisode(
     val id: Long,
@@ -78,41 +77,36 @@ class LocalAudioRepository(private val context: Context) {
         val root = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: return episodes
         val sidecarRoot = root.findFile(".wearosmediaplayer") ?: return episodes
         val metadataFolder = sidecarRoot.findFile("episodes") ?: return episodes
-        val thumbnailsFolder = sidecarRoot.findFile("thumbnails")
         val metadataFiles = runCatching { metadataFolder.listFiles().toList() }.getOrDefault(emptyList())
 
         val updates = mutableMapOf<Long, PodcastEpisode>()
         metadataFiles.filter { it.isFile && it.name?.endsWith(".json", true) == true }.forEach { document ->
-            val metadata = runCatching {
-                context.contentResolver.openInputStream(document.uri)?.bufferedReader()?.use { JSONObject(it.readText()) }
+            val manifestName = document.name.orEmpty()
+            val raw = runCatching {
+                context.contentResolver.openInputStream(document.uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull() ?: return@forEach
-            val videoId = metadata.firstText("youtubeId", "videoId", "id")
-                .ifBlank { document.name.orEmpty().substringBeforeLast('.') }
-            val audioPath = metadata.firstText("audioFile", "audioPath", "filePath", "filename")
-            val audioName = audioPath.substringAfterLast('/').substringAfterLast('\\')
+            val sidecar = PodcastSidecar.parse(raw, manifestName) ?: return@forEach
+
+            // Podcast Manager stores audioFile and thumbnail as paths relative to
+            // the JSON file. Resolve thumbnail paths within the selected package.
+            val audioName = sidecar.audioFile.substringAfterLast('/').substringAfterLast('\\')
             val episode = episodes.firstOrNull { candidate ->
-                (videoId.isNotBlank() && candidate.path.contains("[$videoId]")) ||
+                (sidecar.videoId.isNotBlank() && candidate.path.contains("[$" + sidecar.videoId + "]")) ||
                     (audioName.isNotBlank() && candidate.path.endsWith(audioName, ignoreCase = true))
             } ?: return@forEach
 
-            val thumbnailPath = metadata.firstText("thumbnailPath", "thumbnail", "artworkPath", "imagePath")
-            val thumbnailName = thumbnailPath.substringAfterLast('/').substringAfterLast('\\')
-            val thumbnail = thumbnailsFolder?.let { folder ->
-                sequenceOf(
-                    thumbnailName.takeIf(String::isNotBlank),
-                    "$videoId.jpg", "$videoId.jpeg", "$videoId.png", "$videoId.webp",
-                ).filterNotNull().mapNotNull(folder::findFile).firstOrNull { it.isFile }
-            }
+            val thumbnailName = sidecar.thumbnail.substringAfterLast('/').substringAfterLast('\\')
+            val thumbnailFolder = sidecarRoot.findFile("thumbnails")
+            val thumbnail = thumbnailName.takeIf(String::isNotBlank)
+                ?.let(thumbnailFolder?.let { folder -> { name -> folder.findFile(name) } })
+                ?.takeIf { it.isFile }
             updates[episode.id] = episode.copy(
-                title = metadata.firstText("title", "episodeTitle").ifBlank { episode.title },
-                artist = metadata.firstText("channel", "podcast", "show").ifBlank { episode.artist },
-                playlist = metadata.firstText("playlist", "playlistName").ifBlank { episode.playlist },
+                title = sidecar.title.ifBlank { episode.title },
+                artist = sidecar.channelName.ifBlank { episode.artist },
+                playlist = sidecar.playlistTitle.ifBlank { episode.playlist },
                 artworkUri = thumbnail?.uri?.toString() ?: episode.artworkUri,
             )
         }
         return episodes.map { updates[it.id] ?: it }
     }
-
-    private fun JSONObject.firstText(vararg keys: String): String =
-        keys.firstNotNullOfOrNull { key -> optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
 }
