@@ -21,6 +21,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -199,6 +201,8 @@ private fun PlayerApp(
     var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
     var scanning by remember { mutableStateOf(false) }
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
+    var folderScrollAccumulator by remember { mutableFloatStateOf(0f) }
+    val folderListState = rememberLazyListState()
     val pagerState = rememberPagerState(pageCount = { 3 })
     val selectedTab = when (pagerState.currentPage) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
     var currentDirectory by remember { mutableStateOf("") }
@@ -303,19 +307,34 @@ private fun PlayerApp(
                     .background(if (selectedTab == "Playing") Color.Transparent else Ink)
                     .focusRequester(focusRequester)
                     .onPreRotaryScrollEvent { event ->
-                        volumeAccumulator += event.verticalScrollPixels
-                        var changed = false
-                        while (volumeAccumulator >= 24f) {
-                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
-                            volumeAccumulator -= 24f
-                            changed = true
+                        if (page == 0) {
+                            folderScrollAccumulator += event.verticalScrollPixels
+                            var ticked = false
+                            while (folderScrollAccumulator >= 24f) {
+                                folderScrollAccumulator -= 24f
+                                ticked = true
+                            }
+                            while (folderScrollAccumulator <= -24f) {
+                                folderScrollAccumulator += 24f
+                                ticked = true
+                            }
+                            if (ticked) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            scope.launch { folderListState.scrollBy(event.verticalScrollPixels) }
+                        } else if (page == 1) {
+                            volumeAccumulator += event.verticalScrollPixels
+                            var changed = false
+                            while (volumeAccumulator >= 24f) {
+                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
+                                volumeAccumulator -= 24f
+                                changed = true
+                            }
+                            while (volumeAccumulator <= -24f) {
+                                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
+                                volumeAccumulator += 24f
+                                changed = true
+                            }
+                            if (changed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
-                        while (volumeAccumulator <= -24f) {
-                            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
-                            volumeAccumulator += 24f
-                            changed = true
-                        }
-                        if (changed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         true
                     }.focusable().padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -419,7 +438,7 @@ private fun PlayerApp(
                             if (!permissionState.value) TextButton(onClick = onRequestPermission) { Text("Allow media access") }
                         }
                     } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp),
+                        LazyColumn(state = folderListState, modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp),
                             contentPadding = PaddingValues(bottom = 6.dp)) {
                             if (currentDirectory.isNotBlank()) {
                                 item(key = "up-one-level") {
