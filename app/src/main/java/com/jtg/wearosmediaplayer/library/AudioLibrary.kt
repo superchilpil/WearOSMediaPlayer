@@ -140,10 +140,14 @@ class AudioLibrary {
     private fun resolveThumbnail(root: DocumentFile, relativePath: String?): Uri? {
         if (relativePath.isNullOrBlank() || relativePath == "null") return null
         return try {
-            var current = root
-            relativePath.replace('\\', '/').split('/').filter { it.isNotBlank() }.forEach { part ->
-                current = current.findFile(part) ?: return null
-            }
+            // Podcast Manager stores thumbnail paths relative to .wearosmediaplayer/episodes.
+            val normalized = relativePath.replace('\\', '/').trimStart('/')
+            val parts = normalized.split('/').filter { it.isNotBlank() && it != "." }
+            var current = if (parts.firstOrNull() == "..") {
+                root.findFile(".wearosmediaplayer")?.findFile("thumbnails") ?: return null
+            } else root
+            val remaining = if (parts.firstOrNull() == "..") parts.drop(1) else parts
+            remaining.forEach { part -> current = current.findFile(part) ?: return null }
             current.uri.takeIf { current.isFile }
         } catch (_: Exception) {
             null
