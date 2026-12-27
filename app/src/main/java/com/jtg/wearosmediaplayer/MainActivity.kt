@@ -347,19 +347,25 @@ private fun PlayerApp(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlayerUtilityButton("≡") { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+                            PlayerUtilityButton("⇄") {
+                                controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+                            }
                             PlayerUtilityButton("↻") {
                                 controller?.let {
-                                    it.shuffleModeEnabled = !it.shuffleModeEnabled
+                                    it.repeatMode = when (it.repeatMode) {
+                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                        else -> Player.REPEAT_MODE_OFF
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        CompactTab("Library", true, Modifier.weight(1f)) { selectedTab = "Library" }
+                        CompactTab("Library", true, Modifier.weight(1f)) { scope.launch { pagerState.animateScrollToPage(0) } }
                         CompactTab("Playing", false, Modifier.weight(1f)) {
-                            if (hasQueue) selectedTab = "Playing"
+                            if (hasQueue) scope.launch { pagerState.animateScrollToPage(1) }
                             else if (tracks.isNotEmpty()) playAt(0)
                         }
                     }
