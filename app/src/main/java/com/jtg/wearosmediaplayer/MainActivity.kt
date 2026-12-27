@@ -238,9 +238,9 @@ private fun PlayerApp(
     }
 
     AppScaffold(timeText = { TimeText() }) {
-        ScreenScaffold {
+        ScreenScaffold { contentPadding ->
             Column(
-                Modifier.fillMaxSize().background(Ink).focusRequester(focusRequester)
+                Modifier.fillMaxSize().padding(contentPadding).background(Ink).focusRequester(focusRequester)
                     .onPreRotaryScrollEvent { event ->
                         volumeAccumulator += event.verticalScrollPixels
                         var changed = false
@@ -272,7 +272,7 @@ private fun PlayerApp(
                         verticalArrangement = Arrangement.Center) {
                         Text("NOW PLAYING", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Spacer(Modifier.height(7.dp))
-                        ArtworkTile(artwork, Modifier.size(112.dp), 50)
+                        ArtworkTile(artwork, Modifier.size(96.dp), 44)
                         Spacer(Modifier.height(8.dp))
                         Text(currentTitle ?: "Nothing playing", color = Color.White, fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -282,7 +282,7 @@ private fun PlayerApp(
                         val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
                         val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
                         val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
-                        Spacer(Modifier.height(11.dp))
+                        Spacer(Modifier.height(8.dp))
                         Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF293447), CircleShape)) {
                             Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Accent, CircleShape))
                         }
@@ -290,7 +290,7 @@ private fun PlayerApp(
                             Text(formatTime(position), color = Muted, fontSize = 9.sp)
                             Text(if (duration > 0L) formatTime(duration) else "--:--", color = Muted, fontSize = 9.sp)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(5.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             TransportControl("↶", enabled = hasQueue) { controller?.seekToPreviousMediaItem() }
                             Spacer(Modifier.width(12.dp))
