@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.os.Environment
+import java.io.File
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONObject
 import java.util.Locale
@@ -13,6 +15,7 @@ class AudioLibrary {
     fun scan(context: Context, treeUri: Uri? = null): List<AudioItem> {
         val found = linkedMapOf<String, AudioItem>()
         scanMediaStore(context, found)
+        scanDefaultPodcastDirectory(found)
         if (treeUri != null) {
             try {
                 scanTree(context, treeUri).forEach { found[it.uri.toString()] = it }
@@ -21,6 +24,63 @@ class AudioLibrary {
             }
         }
         return found.values.sortedBy { it.title.lowercase(Locale.getDefault()) }
+    }
+
+    /**
+     * Podcast Manager mirrors its configured watch directory under Music/Podcasts by default.
+     * Direct file access is intentional here: some Wear OS builds ship without a document picker,
+     * and Android permits direct access to shared audio files when READ_MEDIA_AUDIO is granted.
+     */
+    private fun scanDefaultPodcastDirectory(found: MutableMap<String, AudioItem>) {
+        val root = File(Environment.getExternalStorageDirectory(), "Music/Podcasts")
+        if (!root.isDirectory || !root.canRead()) return
+
+        val metadataDirectory = File(root, ".wearosmediaplayer/episodes")
+        val manifests = linkedMapOf<String, JSONObject>()
+        if (metadataDirectory.isDirectory) {
+            metadataDirectory.listFiles()?.filter { it.isFile && it.extension.equals("json", true) }
+                ?.forEach { manifest ->
+                    try {
+                        val obj = JSONObject(manifest.readText())
+                        val audioPath = obj.optString("audioFile")
+                        if (audioPath.isNotBlank() && audioPath != "null") {
+                            val audio = File(metadataDirectory, audioPath).canonicalFile
+                            if (audio.isFile) manifests[audio.path.lowercase(Locale.ROOT)] = obj
+                        }
+                    } catch (_: Exception) { /* Ignore an invalid manifest and keep scanning. */ }
+                }
+        }
+
+        val visited = hashSetOf<String>()
+        fun visit(directory: File, depth: Int) {
+            if (depth > 24 || found.size >= 5000 || !visited.add(directory.canonicalPath)) return
+            val children = directory.listFiles() ?: return
+            for (file in children) {
+                if (found.size >= 5000) break
+                try {
+                    if (file.isDirectory) {
+                        if (!file.name.equals(".wearosmediaplayer", true)) visit(file, depth + 1)
+                    } else if (file.extension.lowercase(Locale.ROOT) in AUDIO_EXTENSIONS && file.canRead()) {
+                        val info = manifests[file.canonicalPath.lowercase(Locale.ROOT)]
+                        val thumbnailPath = info?.optString("thumbnail")
+                        val thumbnail = if (!thumbnailPath.isNullOrBlank() && thumbnailPath != "null") {
+                            try { File(metadataDirectory, thumbnailPath).canonicalFile.takeIf { it.isFile }?.let(Uri::fromFile) }
+                            catch (_: Exception) { null }
+                        } else null
+                        val uri = Uri.fromFile(file)
+                        found[uri.toString()] = AudioItem(
+                            uri,
+                            info?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: file.nameWithoutExtension,
+                            info?.optString("channelName")?.takeIf { it.isNotBlank() && it != "null" },
+                            info?.optJSONObject("playlist")?.optString("title")?.takeIf { it.isNotBlank() && it != "null" },
+                            0L, 0L, file.relativeTo(root).invariantSeparatorsPath, thumbnail
+                        )
+                    }
+                } catch (_: Exception) { /* Skip unreadable entries. */ }
+            }
+        }
+        visit(root, 0)
     }
 
     private fun scanMediaStore(context: Context, found: MutableMap<String, AudioItem>) {
