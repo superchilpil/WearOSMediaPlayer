@@ -69,4 +69,5 @@ dependencies {
     debugImplementation(libs.ui.tooling)
     debugImplementation(libs.wear.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20250517")
 }
