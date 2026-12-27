@@ -256,6 +256,7 @@ private fun PodcastPlayerApp(
         )
     }
 
+    val storage = remember(refresh, libraryRefresh) { StatFs(Environment.getDataDirectory().absolutePath) }
     val listState = rememberScalingLazyListState()
     AppScaffold {
         ScreenScaffold(scrollState = listState) { contentPadding ->
@@ -544,7 +545,6 @@ private fun PodcastPlayerApp(
                     }
 
                     PlayerScreen.STORAGE -> {
-                        val storage = remember(refresh, libraryRefresh) { StatFs(Environment.getDataDirectory().absolutePath) }
                         item {
                             StorageStat("Free space", android.text.format.Formatter.formatFileSize(context, storage.availableBytes))
                         }
