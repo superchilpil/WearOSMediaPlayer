@@ -393,6 +393,18 @@ internal class MediaServiceHandlerImpl(
 
     private fun getDataOfNowPlayingState(mediaItem: GenericMediaItem) {
         cancelMetadataObservation()
+        if (mediaItem.mediaId.startsWith("local-podcast:")) {
+            _format.value = null
+            _skipSegments.value = null
+            _controlState.update { it.copy(isLiked = false) }
+            _nowPlayingState.value = NowPlayingTrackState(
+                mediaItem = mediaItem,
+                track = null,
+                songEntity = null,
+            )
+            updateWidget(mediaItem)
+            return
+        }
         val generation = metadataGeneration
         fun isCurrentMetadata() = !released && metadataGeneration == generation && player.currentMediaItem?.mediaId == mediaItem.mediaId
         val videoId =
@@ -497,7 +509,10 @@ internal class MediaServiceHandlerImpl(
             dataStoreManager.sponsorBlockEnabled.map { it == TRUE },
             com.maxrave.common.WatchOfflinePolicy.changes,
             clear = { segmentsTrack = null; _skipSegments.value = null },
-            effect = { track -> streamRepository.getSkipSegments(track.videoId).cancellable().first() },
+            effect = { track ->
+                if (track.id.startsWith("local-podcast:")) Resource.Error("Local audio")
+                else streamRepository.getSkipSegments(track.videoId).cancellable().first()
+            },
             publish = { track, response ->
                 if (!released && track == listeningTrack.value) when (response) {
                     is Resource.Success -> { segmentsTrack = track; _skipSegments.value = response.data }
@@ -530,8 +545,8 @@ internal class MediaServiceHandlerImpl(
 
     private suspend fun reportingAllowed(track: ListeningTrack): Boolean {
         currentCoroutineContext().ensureActive()
-        return !released && listeningTrack.value == track && !com.maxrave.common.WatchOfflinePolicy.enabled &&
-            dataStoreManager.sendBackToGoogle.first() == TRUE
+        return !released && listeningTrack.value == track && !track.id.startsWith("local-podcast:") &&
+            !com.maxrave.common.WatchOfflinePolicy.enabled && dataStoreManager.sendBackToGoogle.first() == TRUE
     }
 
     private suspend fun reportCurrentTrack(track: ListeningTrack, format: NewFormatEntity) {
