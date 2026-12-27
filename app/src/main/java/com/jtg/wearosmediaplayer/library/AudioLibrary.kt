@@ -125,7 +125,7 @@ class AudioLibrary {
         if (relativePath.isNullOrBlank() || relativePath == "null") return null
         return try {
             var current = root
-            relativePath.replace('\\\\', '/').split('/').filter { it.isNotBlank() }.forEach { part ->
+            relativePath.replace('\\', '/').split('/').filter { it.isNotBlank() }.forEach { part ->
                 current = current.findFile(part) ?: return null
             }
             current.uri.takeIf { current.isFile }
