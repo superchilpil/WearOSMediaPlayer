@@ -31,7 +31,7 @@ class LocalAudioRepository(private val context: Context) {
         val safAudio = collectAudio(root)
         val merged = (media + safAudio.mapNotNull { file ->
             val key = file.uri.toString()
-            if (media.any { it.uri == key }) null else PodcastEpisode(
+            if (media.any { it.uri == key || it.path.endsWith(file.path, ignoreCase = true) }) null else PodcastEpisode(
                 id = stableId(key),
                 title = file.name.substringBeforeLast('.'),
                 artist = "",
@@ -141,8 +141,9 @@ class LocalAudioRepository(private val context: Context) {
             } ?: audioFiles.firstOrNull { file ->
                 file.name.equals(sidecar.audioFile.substringAfterLast('/').substringAfterLast('\\'), true)
             }
-            val existing = candidate?.let { file -> byUri[file.uri.toString()] }
-                ?: episodes.firstOrNull { it.path.endsWith(sidecar.audioFile.substringAfterLast('/'), true) }
+            val existing = candidate?.let { file ->
+                byUri[file.uri.toString()] ?: episodes.firstOrNull { it.path.endsWith(file.path, true) }
+            } ?: episodes.firstOrNull { it.path.endsWith(sidecar.audioFile.substringAfterLast('/'), true) }
                 ?: return@forEach
 
             val thumbRelative = normalizeRelative("episodes/" + sidecar.thumbnail)
