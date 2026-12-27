@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 
 title WearOSMediaPlayer APK Installer
 
@@ -14,8 +14,8 @@ if not defined APK (
         set /a APK_COUNT+=1
         set "APK=%%~fF"
     )
-    if not "%APK_COUNT%"=="1" (
-        echo [ERROR] Expected exactly one APK beside install.bat, found %APK_COUNT%.
+    if not "!APK_COUNT!"=="1" (
+        echo [ERROR] Expected exactly one APK beside install.bat, found !APK_COUNT!.
         echo Usage: install.bat [path-to-apk] [device-serial]
         exit /b 1
     )
