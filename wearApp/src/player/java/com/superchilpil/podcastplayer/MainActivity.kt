@@ -267,7 +267,7 @@ private fun PodcastPlayerApp(
                     top = contentPadding.calculateTopPadding() + 8.dp,
                     bottom = 24.dp,
                 ),
-                horizontalAlignment = androidx.compose.foundation.layout.Alignment.Horizontal.CenterHorizontally,
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (screen != PlayerScreen.HOME) {
@@ -493,14 +493,29 @@ private fun PodcastPlayerApp(
                         if (active == null) {
                             if (playlists.isEmpty()) item { Text("Create a playlist, then add episodes from Library.", textAlign = TextAlign.Center) }
                             items(playlists.keys.toList()) { name ->
-                                LibraryRow(name, "${playlists[name]?.size ?: 0} episodes", Icons.Rounded.PlaylistAdd) {
-                                    selectedPlaylist = name
-                                }
-                                item {
-                                    TextButton(onClick = {
-                                        playlistStore.delete(name)
-                                        playlists = playlistStore.all()
-                                    }) { Text("Delete $name") }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f).clickable { selectedPlaylist = name },
+                                        ) {
+                                            Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis)
+                                            Text("${playlists[name]?.size ?: 0} episodes",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary)
+                                        }
+                                        IconButton(onClick = {
+                                            playlistStore.delete(name)
+                                            playlists = playlistStore.all()
+                                        }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete playlist") }
+                                    }
                                 }
                             }
                         } else {
@@ -517,7 +532,7 @@ private fun PodcastPlayerApp(
                                         controller?.play()
                                         screen = PlayerScreen.NOW_PLAYING
                                     },
-                                    onAdd = {},
+                                    onAdd = null,
                                     onDelete = {
                                         playlistStore.remove(active, episode.id)
                                         playlists = playlistStore.all()
@@ -618,7 +633,7 @@ private fun WearActionButton(label: String, onClick: () -> Unit, secondary: Bool
 private fun EpisodeRow(
     episode: PodcastEpisode,
     onPlay: () -> Unit,
-    onAdd: () -> Unit,
+    onAdd: (() -> Unit)?,
     onDelete: () -> Unit,
     deleteLabel: String = "Delete",
 ) {
@@ -647,7 +662,7 @@ private fun EpisodeRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onAdd != {}) {
+                if (onAdd != null) {
                     TextButton(onClick = onAdd) {
                         Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text("Add")
