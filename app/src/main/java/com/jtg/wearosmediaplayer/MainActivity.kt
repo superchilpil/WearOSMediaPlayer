@@ -463,3 +463,11 @@ private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modif
         }
     }
 }
+
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "%d:%02d".format(minutes, seconds)
+}
