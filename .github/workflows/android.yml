@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: wearosmediaplayer-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build, test, and upload debug APK
@@ -22,16 +26,14 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Install Android SDK packages
-        shell: pwsh
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
       - name: Show build environment
         shell: pwsh
         run: |
