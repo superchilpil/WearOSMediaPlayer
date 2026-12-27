@@ -183,6 +183,7 @@ private fun PlayerApp(
     var scanning by remember { mutableStateOf(false) }
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
     var selectedTab by remember { mutableStateOf("Library") }
+    var currentDirectory by remember { mutableStateOf("") }
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
     var playbackRevision by remember(controller) { mutableIntStateOf(0) }
@@ -198,6 +199,24 @@ private fun PlayerApp(
     val isPlaying = remember(playbackRevision, controller) { controller?.isPlaying == true }
     val hasQueue = (controller?.mediaItemCount ?: 0) > 0
     val artwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
+
+    val folderRows = remember(tracks, currentDirectory) {
+        val folders = linkedMapOf<String, Int>()
+        val files = mutableListOf<Pair<Int, AudioItem>>()
+        tracks.forEachIndexed { index, track ->
+            val path = (track.relativePath ?: track.uri.lastPathSegment ?: track.title)
+                .replace('\\', '/').trim('/')
+            val prefix = if (currentDirectory.isBlank()) "" else currentDirectory + "/"
+            if (prefix.isNotEmpty() && !path.startsWith(prefix, ignoreCase = true)) return@forEachIndexed
+            val remainder = if (prefix.isEmpty()) path else path.removePrefix(prefix)
+            if (remainder.isBlank()) return@forEachIndexed
+            val first = remainder.substringBefore('/')
+            if (remainder.contains('/')) folders[first] = (folders[first] ?: 0) + 1
+            else files += index to track
+        }
+        folders.map { it.key to it.value }.sortedBy { it.first.lowercase() } to
+            files.sortedBy { it.second.title.lowercase() }
+    }
 
     DisposableEffect(controller) {
         if (controller == null) return@DisposableEffect onDispose { }
@@ -346,22 +365,55 @@ private fun PlayerApp(
                             if (!permissionState.value) TextButton(onClick = onRequestPermission) { Text("Allow media access") }
                         }
                     } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp),
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp),
                             contentPadding = PaddingValues(bottom = 6.dp)) {
-                            itemsIndexed(tracks, key = { _, item -> item.uri.toString() }) { index, track ->
-                                TextButton(onClick = { playAt(index) },
-                                    modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp))) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        ArtworkTile(track.artworkUri, Modifier.size(43.dp), 21)
-                                        Spacer(Modifier.width(9.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(track.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            Text(track.artist ?: track.album ?: "Podcast episode", color = Muted, fontSize = 9.sp,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (currentDirectory.isNotBlank()) {
+                                item(key = "up-one-level") {
+                                    TextButton(
+                                        onClick = { currentDirectory = currentDirectory.substringBeforeLast('/', "") },
+                                        modifier = Modifier.fillMaxWidth().background(Color(0xFF252C2D), RoundedCornerShape(28.dp))
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text("↑", color = Color(0xFFFF7138), fontSize = 19.sp)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text("Up one level", color = Color(0xFFF4E8CE), fontSize = 13.sp)
                                         }
-                                        Text("›", color = Accent, fontSize = 20.sp)
+                                    }
+                                }
+                            }
+                            itemsIndexed(folderRows.first, key = { _, item -> "folder:" + item.first }) { _, folder ->
+                                TextButton(
+                                    onClick = { currentDirectory = if (currentDirectory.isBlank()) folder.first else currentDirectory + "/" + folder.first },
+                                    modifier = Modifier.fillMaxWidth().background(Color(0xFF252C2D), RoundedCornerShape(28.dp))
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("▰", color = Color(0xFFFF7138), fontSize = 20.sp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(folder.first, color = Color(0xFFF4E8CE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(folder.second.toString() + " items", color = Muted, fontSize = 9.sp)
+                                        }
+                                        Text("›", color = Color(0xFFFF7138), fontSize = 18.sp)
+                                    }
+                                }
+                            }
+                            itemsIndexed(folderRows.second, key = { _, item -> "file:" + item.second.uri.toString() }) { _, entry ->
+                                val index = entry.first
+                                val track = entry.second
+                                TextButton(onClick = { playAt(index) },
+                                    modifier = Modifier.fillMaxWidth().background(Color(0xFF252C2D), RoundedCornerShape(28.dp))) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("♫", color = Color(0xFFFF7138), fontSize = 20.sp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.title, color = Color(0xFFF4E8CE), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text("Audio file", color = Muted, fontSize = 9.sp)
+                                        }
+                                        Text("▶", color = Color(0xFFFF7138), fontSize = 13.sp)
                                     }
                                 }
                             }
