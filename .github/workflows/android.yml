@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test-and-build:
-    name: Test and build debug APKs
+    name: Test and package debug APKs
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -45,20 +45,58 @@ jobs:
       - name: Build watch and companion debug APKs
         run: ./gradlew --no-daemon --stacktrace :wearApp:assembleDebug :companionApp:assembleDebug
 
-      - name: Upload watch APK
+      - name: Package watch APK with installer
+        shell: bash
+        run: |
+          mkdir -p package/watch
+          cp wearApp/build/outputs/apk/debug/*.apk package/watch/
+          cp install.bat package/watch/
+          cat > package/watch/README.txt <<'EOF'
+          WearOSMediaPlayer - Watch debug build
+
+          1. Extract this ZIP on your Windows PC.
+          2. Make sure ADB wireless debugging is paired/connected to your watch.
+          3. Run install.bat.
+
+          The installer reads the ADB path from Pixel Watch Podcast Manager settings
+          and falls back to its bundled platform-tools location.
+          EOF
+          cd package/watch
+          zip -9 -r ../../WearOSMediaPlayer-watch-debug.zip .
+
+      - name: Package companion APK with installer
+        shell: bash
+        run: |
+          mkdir -p package/companion
+          cp companionApp/build/outputs/apk/debug/*.apk package/companion/
+          cp install.bat package/companion/
+          cat > package/companion/README.txt <<'EOF'
+          WearOSMediaPlayer - Companion debug build
+
+          1. Extract this ZIP on your Windows PC.
+          2. Make sure ADB is connected to the target Android device.
+          3. Run install.bat.
+
+          The installer reads the ADB path from Pixel Watch Podcast Manager settings
+          and falls back to its bundled platform-tools location.
+          EOF
+          cd package/companion
+          zip -9 -r ../../WearOSMediaPlayer-companion-debug.zip .
+
+      - name: Upload watch testing ZIP
         uses: actions/upload-artifact@v4
         with:
           name: WearOSMediaPlayer-watch-debug
           if-no-files-found: error
-          path: wearApp/build/outputs/apk/debug/*.apk
+          path: WearOSMediaPlayer-watch-debug.zip
           retention-days: 30
 
-      - name: Upload companion APK
+      - name: Upload companion testing ZIP
         uses: actions/upload-artifact@v4
         with:
           name: WearOSMediaPlayer-companion-debug
           if-no-files-found: error
-          path: companionApp/build/outputs/apk/debug/*.apk
+          path: WearOSMediaPlayer-companion-debug.zip
           retention-days: 30
 
       - name: Upload test and lint reports
