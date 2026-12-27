@@ -54,7 +54,10 @@ class AudioLibrary {
                             album.takeIf { it >= 0 }?.let { cursor.getString(it) },
                             duration.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
                             albumId.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
-                            path.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                            path.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                            if (albumId >= 0 && cursor.getLong(albumId) > 0L) {
+                                ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), cursor.getLong(albumId))
+                            } else null
                         )
                     }
                     true
@@ -90,7 +93,7 @@ class AudioLibrary {
                                 ?: name.substringBeforeLast('.', name),
                             info?.optString("channelName")?.takeIf { it.isNotBlank() && it != "null" },
                             info?.optString("playlistTitle")?.takeIf { it.isNotBlank() && it != "null" },
-                            0L, 0L, path
+                            0L, 0L, path, resolveThumbnail(root, info?.optString("thumbnail"))
                         )
                     }
                 } catch (_: Exception) { /* Skip inaccessible entries. */ }
@@ -114,6 +117,20 @@ class AudioLibrary {
                     if (audio.isNotBlank()) put(audio, obj)
                 } catch (_: Exception) { /* Ignore malformed metadata. */ }
             }
+        }
+    }
+
+
+    private fun resolveThumbnail(root: DocumentFile, relativePath: String?): Uri? {
+        if (relativePath.isNullOrBlank() || relativePath == "null") return null
+        return try {
+            var current = root
+            relativePath.replace('\\\\', '/').split('/').filter { it.isNotBlank() }.forEach { part ->
+                current = current.findFile(part) ?: return null
+            }
+            current.uri.takeIf { current.isFile }
+        } catch (_: Exception) {
+            null
         }
     }
 
