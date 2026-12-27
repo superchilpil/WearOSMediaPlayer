@@ -287,63 +287,60 @@ private fun PlayerApp(
                 }
 
                 if (selectedTab == "Playing") {
-                    Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Text("NOW PLAYING", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Spacer(Modifier.height(7.dp))
-                        ArtworkTile(artwork, Modifier.size(96.dp), 44)
-                        Spacer(Modifier.height(8.dp))
-                        Text(currentTitle ?: "Nothing playing", color = Color.White, fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text(currentArtist ?: "Choose an episode from your library", color = Muted,
-                            fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
-                        val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
-                        val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
-                        Spacer(Modifier.height(8.dp))
-                        Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF293447), CircleShape)) {
-                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Accent, CircleShape))
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            currentTitle ?: "Nothing playing",
+                            color = Color(0xFFF4E8CE), fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(19.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF343434), CircleShape)) {
+                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
+                                .background(Color(0xFFFF7138), CircleShape))
                         }
-                        Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth().padding(top = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(formatTime(position), color = Muted, fontSize = 9.sp)
                             Text(if (duration > 0L) formatTime(duration) else "--:--", color = Muted, fontSize = 9.sp)
                         }
-                        Spacer(Modifier.height(5.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            TransportControl("↶", enabled = hasQueue) { controller?.seekToPreviousMediaItem() }
-                            Spacer(Modifier.width(12.dp))
-                            TransportControl(if (isPlaying) "Ⅱ" else "▶", primary = true, enabled = hasQueue || tracks.isNotEmpty()) {
-                                if (isPlaying) controller?.pause() else if (hasQueue) controller?.play() else if (tracks.isNotEmpty()) playAt(0)
+                        Spacer(Modifier.height(19.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PlayerRoundButton("◀|", primary = false, enabled = hasQueue) {
+                                controller?.seekToPreviousMediaItem()
                             }
-                            Spacer(Modifier.width(12.dp))
-                            TransportControl("↷", enabled = hasQueue) { controller?.seekToNextMediaItem() }
+                            PlayerRoundButton(if (isPlaying) "Ⅱ" else "▶", primary = true,
+                                enabled = hasQueue || tracks.isNotEmpty()) {
+                                if (isPlaying) controller?.pause()
+                                else if (hasQueue) controller?.play()
+                                else if (tracks.isNotEmpty()) playAt(0)
+                            }
+                            PlayerRoundButton("|▶", primary = false, enabled = hasQueue) {
+                                controller?.seekToNextMediaItem()
+                            }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TextButton(onClick = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }) {
-                                Text(if (controller?.shuffleModeEnabled == true) "Shuffle on" else "Shuffle",
-                                    color = if (controller?.shuffleModeEnabled == true) Accent else Muted, fontSize = 9.sp)
-                            }
-                            TextButton(onClick = {
+                        Spacer(Modifier.height(17.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            PlayerSmallButton("≡") { selectedTab = "Library" }
+                            PlayerSmallButton("•••") {
                                 controller?.let {
-                                    it.repeatMode = when (it.repeatMode) {
-                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                        else -> Player.REPEAT_MODE_OFF
-                                    }
+                                    it.shuffleModeEnabled = !it.shuffleModeEnabled
                                 }
-                            }) {
-                                Text(when (controller?.repeatMode) {
-                                    Player.REPEAT_MODE_ALL -> "Repeat all"
-                                    Player.REPEAT_MODE_ONE -> "Repeat one"
-                                    else -> "Repeat off"
-                                }, color = if (controller?.repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, fontSize = 9.sp)
                             }
                         }
                     }
-                    Text("Rotate crown for volume", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(bottom = 2.dp))
-                } else {
+                    Text("Rotate crown for volume", color = Muted, fontSize = 9.sp,
+                        modifier = Modifier.padding(bottom = 3.dp))
+else {
                     Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("YOUR LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
@@ -479,6 +476,36 @@ private fun MiniPlayer(
         }
         TextButton(onClick = onToggle) { Text(if (isPlaying) "Ⅱ" else "▶", color = Accent, fontSize = 16.sp) }
         TextButton(onClick = onNext) { Text("»", color = Color.White, fontSize = 18.sp) }
+    }
+}
+
+@Composable
+private fun PlayerRoundButton(
+    symbol: String,
+    primary: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(if (primary) 72.dp else 44.dp)
+            .background(if (primary) Color(0xFFFF7138) else Color(0xFF252525), CircleShape)
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(symbol, color = if (primary) Color.Black else Color(0xFFFF7138),
+                fontSize = if (primary) 27.sp else 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PlayerSmallButton(symbol: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick,
+        modifier = Modifier.size(48.dp).background(Color(0xFF242424), CircleShape)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(symbol, color = Color(0xFFFF7138), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
