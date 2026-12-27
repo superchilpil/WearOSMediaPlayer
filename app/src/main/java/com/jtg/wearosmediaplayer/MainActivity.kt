@@ -15,6 +15,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -183,7 +185,8 @@ private fun PlayerApp(
     var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
     var scanning by remember { mutableStateOf(false) }
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
-    var selectedTab by remember { mutableStateOf("Library") }
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    val selectedTab = when (pagerState.currentPage) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
     var currentDirectory by remember { mutableStateOf("") }
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
@@ -256,14 +259,14 @@ private fun PlayerApp(
             active.setMediaItems(queue, index.coerceIn(queue.indices), C.TIME_UNSET)
             active.prepare()
             active.play()
-            selectedTab = "Playing"
+            scope.launch { pagerState.animateScrollToPage(1) }
         }
     }
 
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold { contentPadding ->
             Box(Modifier.fillMaxSize().background(Ink)) {
-                if (selectedTab == "Playing" && artwork != null) {
+                if (pagerState.currentPage == 1 && artwork != null) {
                     AsyncImage(
                         model = artwork,
                         contentDescription = null,
@@ -272,7 +275,9 @@ private fun PlayerApp(
                     )
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
                 }
-                Column(
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    val selectedTab = when (page) { 1 -> "Playing"; 2 -> "Settings"; else -> "Library" }
+                    Column(
                 Modifier.fillMaxSize().padding(contentPadding)
                     .background(if (selectedTab == "Playing") Color.Transparent else Ink)
                     .focusRequester(focusRequester)
@@ -295,11 +300,13 @@ private fun PlayerApp(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                BackHandler(enabled = selectedTab == "Playing") {
-                    selectedTab = "Library"
+                BackHandler(enabled = pagerState.currentPage > 0) {
+                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
                 }
 
-                if (selectedTab == "Playing") {
+                if (selectedTab == "Settings") {
+                    SettingsPage(onRescan = { refreshLibrary() })
+                } else if (selectedTab == "Playing") {
                     Column(
                         Modifier.fillMaxWidth().weight(1f).padding(horizontal = 15.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -340,8 +347,8 @@ private fun PlayerApp(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlayerUtilityButton("≡") { selectedTab = "Library" }
-                            PlayerUtilityButton("•••") {
+                            PlayerUtilityButton("≡") { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+                            PlayerUtilityButton("↻") {
                                 controller?.let {
                                     it.shuffleModeEnabled = !it.shuffleModeEnabled
                                 }
@@ -423,9 +430,42 @@ private fun PlayerApp(
                         }
                     }
                 }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsPage(onRescan: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Text("Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("PLAYBACK", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        SettingsRow("Shuffle", "Toggle from the player controls")
+        SettingsRow("Repeat", "Off / repeat all")
+        Text("LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        SettingsRow("Podcast folder", "Music / Podcasts")
+        SettingsRow("Automatic scanning", "Scans when the app opens")
+        TextButton(onClick = onRescan, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp))) {
+            Text("Rescan library", color = Accent, fontSize = 11.sp)
+        }
+        Text("CONTROLS", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        SettingsRow("Rotary crown", "Adjust playback volume")
+        SettingsRow("Haptics", "Volume adjustment feedback")
+        Spacer(Modifier.weight(1f))
+        Text("WearOS Media Player", color = Muted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun SettingsRow(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(detail, color = Muted, fontSize = 9.sp)
     }
 }
 
