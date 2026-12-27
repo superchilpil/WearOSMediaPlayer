@@ -97,9 +97,7 @@ class LocalAudioRepository(private val context: Context) {
 
             val thumbnailName = sidecar.thumbnail.substringAfterLast('/').substringAfterLast('\\')
             val thumbnailFolder = sidecarRoot.findFile("thumbnails")
-            val thumbnail = thumbnailName.takeIf(String::isNotBlank)
-                ?.let(thumbnailFolder?.let { folder -> { name -> folder.findFile(name) } })
-                ?.takeIf { it.isFile }
+            val thumbnail = if (thumbnailName.isNotBlank()) thumbnailFolder?.findFile(thumbnailName)?.takeIf { it.isFile } else null
             updates[episode.id] = episode.copy(
                 title = sidecar.title.ifBlank { episode.title },
                 artist = sidecar.channelName.ifBlank { episode.artist },
