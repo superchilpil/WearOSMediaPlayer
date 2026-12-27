@@ -24,52 +24,67 @@ class AudioLibrary {
     }
 
     private fun scanMediaStore(context: Context, found: MutableMap<String, AudioItem>) {
-        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        // Wear OS media providers differ: try both aggregate and legacy external collections.
+        val collections = listOf(
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        ).distinct()
         val projections = listOf(
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
                 MediaStore.Audio.Media.RELATIVE_PATH),
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID),
-            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION),
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE)
         )
-        for (projection in projections) {
-            val success = try {
-                context.contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
-                    val id = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
-                    val title = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
-                    if (id < 0 || title < 0) return@use false
-                    val artist = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
-                    val album = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
-                    val duration = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
-                    val albumId = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
-                    val path = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-                    while (cursor.moveToNext()) {
-                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(id))
-                        found[uri.toString()] = AudioItem(
-                            uri, cursor.getString(title)?.takeIf { it.isNotBlank() } ?: "Unknown title",
-                            artist.takeIf { it >= 0 }?.let { cursor.getString(it) },
-                            album.takeIf { it >= 0 }?.let { cursor.getString(it) },
-                            duration.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
-                            albumId.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
-                            path.takeIf { it >= 0 }?.let { cursor.getString(it) },
-                            if (albumId >= 0 && cursor.getLong(albumId) > 0L) {
-                                ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), cursor.getLong(albumId))
-                            } else null
-                        )
+        for (collection in collections) {
+            for (projection in projections) {
+                val before = found.size
+                try {
+                    context.contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
+                        val id = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                        val title = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                        if (id >= 0 && title >= 0) {
+                            val artist = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                            val album = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                            val duration = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                            val albumId = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                            val path = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                            while (cursor.moveToNext()) {
+                                val rowId = cursor.getLong(id)
+                                val uri = ContentUris.withAppendedId(collection, rowId)
+                                val albumValue = if (albumId >= 0) cursor.getLong(albumId) else 0L
+                                val artwork = if (albumValue > 0L) ContentUris.withAppendedId(
+                                    Uri.parse("content://media/external/audio/albumart"), albumValue
+                                ) else null
+                                found[uri.toString()] = AudioItem(
+                                    uri,
+                                    cursor.getString(title)?.takeIf { it.isNotBlank() } ?: "Unknown title",
+                                    artist.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                                    album.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                                    duration.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
+                                    albumValue,
+                                    path.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                                    artwork
+                                )
+                            }
+                        }
                     }
-                    true
-                } ?: false
-            } catch (_: Exception) { false }
-            if (success && found.isNotEmpty()) return
+                } catch (_: Exception) {
+                    // Continue to the next provider query; Wear OS media providers vary.
+                }
+                if (found.size > before) break
+            }
+            if (found.isNotEmpty()) return
         }
     }
 
     private fun scanTree(context: Context, treeUri: Uri): List<AudioItem> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        val metadata = readEpisodeMetadata(context, root).mapKeys { normalize(it.key) }
+        val metadataEntries = readEpisodeMetadata(context, root)
+        val metadata = metadataEntries.mapKeys { normalize(it.key) }
+        val metadataByFilename = metadataEntries.entries.groupBy { normalize(it.key).substringAfterLast('/') }
+            .filterValues { it.size == 1 }.mapValues { it.value.single().value }
         val result = mutableListOf<AudioItem>()
         val visited = hashSetOf<String>()
         fun visit(dir: DocumentFile, relative: String, depth: Int) {
@@ -86,13 +101,14 @@ class AudioLibrary {
                         val key = normalize(path)
                         val info = metadata[key] ?: metadata.entries.firstOrNull { entry ->
                             key.endsWith("/" + entry.key) || entry.key.endsWith("/" + key)
-                        }?.value
+                        }?.value ?: metadataByFilename[key.substringAfterLast('/')]
                         result += AudioItem(
                             file.uri,
                             info?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
                                 ?: name.substringBeforeLast('.', name),
                             info?.optString("channelName")?.takeIf { it.isNotBlank() && it != "null" },
-                            info?.optString("playlistTitle")?.takeIf { it.isNotBlank() && it != "null" },
+                            info?.optJSONObject("playlist")?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: info?.optString("playlistTitle")?.takeIf { it.isNotBlank() && it != "null" },
                             0L, 0L, path, resolveThumbnail(root, info?.optString("thumbnail"))
                         )
                     }
