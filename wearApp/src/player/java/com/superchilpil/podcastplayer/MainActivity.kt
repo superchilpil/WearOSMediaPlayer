@@ -49,6 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +72,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
@@ -84,6 +86,24 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+private val PodcastDarkColors = darkColorScheme(
+    primary = Color(0xFF78A9FF),
+    onPrimary = Color(0xFF071A33),
+    primaryContainer = Color(0xFF18365F),
+    onPrimaryContainer = Color(0xFFD7E5FF),
+    secondary = Color(0xFFB7C8E5),
+    onSecondary = Color(0xFF1B2738),
+    background = Color(0xFF05070B),
+    onBackground = Color(0xFFF4F6FA),
+    surface = Color(0xFF0D1118),
+    onSurface = Color(0xFFF4F6FA),
+    surfaceVariant = Color(0xFF202936),
+    onSurfaceVariant = Color(0xFFD0D8E5),
+    surfaceContainer = Color(0xFF151C27),
+    surfaceContainerHigh = Color(0xFF1D2735),
+    outline = Color(0xFF718096),
+)
 
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
@@ -115,7 +135,7 @@ class MainActivity : ComponentActivity() {
         hasAudioPermission = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
         sidecarFolderUri = getSharedPreferences("podcast_sidecars", MODE_PRIVATE).getString("tree_uri", null)
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = PodcastDarkColors) {
                 PodcastPlayerApp(
                     controller = controller,
                     hasAudioPermission = hasAudioPermission,
@@ -215,7 +235,10 @@ private fun PodcastPlayerApp(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
