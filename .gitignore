@@ -44,3 +44,6 @@ __pycache__/
 
 # Generated release and article handoff bundles.
 /output/
+
+# Local release signing material
+/release-signing.json
