@@ -88,7 +88,6 @@ dependencies {
     testImplementation(libs.okhttp3.dnsoverhttps)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)
-    implementation(project(":j2v8"))
 
     implementation(project(":common"))
     implementation(libs.play.services.wearable)
