@@ -63,7 +63,7 @@ class AudioLibrary {
                     true
                 } ?: false
             } catch (_: Exception) { false }
-            if (success) return
+            if (success && found.isNotEmpty()) return
         }
     }
 
