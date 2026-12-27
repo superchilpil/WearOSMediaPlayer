@@ -3,11 +3,13 @@ package com.jtg.wearosmediaplayer
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,8 +79,14 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences("library", MODE_PRIVATE).edit()
                     .putString("podcast_tree_uri", uri.toString()).apply()
                 folderUriState.value = uri.toString()
-            } catch (_: SecurityException) {
+            } catch (error: Exception) {
+                // Keep this session usable, but report that long-term access was not granted.
                 folderUriState.value = uri.toString()
+                Toast.makeText(
+                    this,
+                    "Folder access could not be saved: " + (error.message ?: "permission error"),
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -95,7 +103,15 @@ class MainActivity : ComponentActivity() {
                     permissionState = permissionState,
                     folderUri = folderUriState.value,
                     onRequestPermission = { requestAudioPermission() },
-                    onChooseFolder = { folderPicker.launch(null) }
+                    onChooseFolder = {
+                        try {
+                            folderPicker.launch(null)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(this, "This watch does not provide a folder picker. Use the Music library instead.", Toast.LENGTH_LONG).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(this, "Unable to open folder picker: " + (error.message ?: "unknown error"), Toast.LENGTH_LONG).show()
+                        }
+                    }
                 )
             }
         }
