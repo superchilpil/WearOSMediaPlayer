@@ -53,6 +53,13 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import androidx.wear.compose.material3.TimeText
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureAction
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicatorState
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGesturePriority
+import androidx.wear.compose.material3.onehandedgesture.oneHandedGesture
+import androidx.wear.compose.material3.onehandedgesture.rememberOneHandedGestureConfiguration
 import com.google.common.util.concurrent.ListenableFuture
 import coil.compose.AsyncImage
 import com.jtg.wearosmediaplayer.library.AudioItem
@@ -182,6 +189,13 @@ private fun PlayerApp(
     val haptic = LocalHapticFeedback.current
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val focusRequester = remember { FocusRequester() }
+    val playPauseGesture = rememberOneHandedGestureConfiguration(
+        action = OneHandedGestureAction.Primary,
+        gestureId = "wearosmediaplayer_play_pause",
+        priority = OneHandedGesturePriority.Clickable
+    )
+    val playPauseGestureIndicator = remember { OneHandedGestureClickIndicatorState() }
+    val playPauseInteraction = remember { MutableInteractionSource() }
     var tracks by remember { mutableStateOf(emptyList<AudioItem>()) }
     var scanning by remember { mutableStateOf(false) }
     var volumeAccumulator by remember { mutableFloatStateOf(0f) }
@@ -363,11 +377,21 @@ private fun PlayerApp(
                                 controller?.seekToPreviousMediaItem()
                             }
                             Spacer(Modifier.width(13.dp))
-                            PlayerPlayPauseButton(isPlaying, enabled = hasQueue || tracks.isNotEmpty()) {
-                                if (isPlaying) controller?.pause()
-                                else if (hasQueue) controller?.play()
-                                else if (tracks.isNotEmpty()) playAt(0)
-                            }
+                            PlayerPlayPauseButton(
+                                isPlaying = isPlaying,
+                                enabled = hasQueue || tracks.isNotEmpty(),
+                                gestureConfiguration = playPauseGesture,
+                                indicatorState = playPauseGestureIndicator,
+                                interactionSource = playPauseInteraction,
+                                onClick = {
+                                    if (isPlaying) controller?.pause()
+                                    else if (hasQueue) controller?.play()
+                                    else if (tracks.isNotEmpty()) playAt(0)
+                                },
+                                onGestureAvailable = {
+                                    scope.launch { playPauseGestureIndicator.showIndicator() }
+                                }
+                            )
                             Spacer(Modifier.width(13.dp))
                             PlayerSideControl("|▶", enabled = hasQueue) {
                                 controller?.seekToNextMediaItem()
@@ -540,14 +564,33 @@ private fun PlayerSideControl(symbol: String, enabled: Boolean = true, onClick: 
 }
 
 @Composable
-private fun PlayerPlayPauseButton(isPlaying: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun PlayerPlayPauseButton(
+    isPlaying: Boolean,
+    enabled: Boolean = true,
+    gestureConfiguration: androidx.wear.compose.material3.onehandedgesture.OneHandedGestureConfiguration,
+    indicatorState: OneHandedGestureClickIndicatorState,
+    interactionSource: MutableInteractionSource,
+    onClick: () -> Unit,
+    onGestureAvailable: () -> Unit
+) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(76.dp).background(Color(0xFFFF7138), CircleShape)
+        interactionSource = interactionSource,
+        modifier = Modifier.size(76.dp)
+            .background(Color(0xFFFF7138), CircleShape)
+            .oneHandedGesture(
+                gestureConfiguration = gestureConfiguration,
+                interactionSource = interactionSource,
+                onGestureLabel = if (isPlaying) "pause playback" else "resume playback",
+                onGestureAvailable = onGestureAvailable,
+                onGesture = { onClick() }
+            )
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (isPlaying) "Ⅱ" else "▶", color = Color(0xFF21130D), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        OneHandedGestureClickIndicator(gestureConfiguration, indicatorState) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (isPlaying) "Ⅱ" else "▶", color = Color(0xFF21130D), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
