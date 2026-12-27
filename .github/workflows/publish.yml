@@ -67,7 +67,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Release APK build failed." }
           $apk = "app/build/outputs/apk/release/app-release-unsigned.apk"
           if (-not (Test-Path $apk)) { throw "Expected release APK was not generated: $apk" }
-          Copy-Item $apk "WearOSMediaPlayer-${{ steps.version.outputs.version }}.apk" -Force
+
+      - name: Sign release APK
+        shell: pwsh
+        env:
+          ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ANDROID_SIGNING_KEY_BASE64) -or
+              [string]::IsNullOrWhiteSpace($env:ANDROID_KEYSTORE_PASSWORD) -or
+              [string]::IsNullOrWhiteSpace($env:ANDROID_KEY_ALIAS) -or
+              [string]::IsNullOrWhiteSpace($env:ANDROID_KEY_PASSWORD)) {
+            throw "Configure ANDROID_SIGNING_KEY_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD repository secrets before publishing."
+          }
+          $keystore = Join-Path $env:RUNNER_TEMP "wearos-release.jks"
+          [IO.File]::WriteAllBytes($keystore, [Convert]::FromBase64String($env:ANDROID_SIGNING_KEY_BASE64))
+          $unsigned = "app/build/outputs/apk/release/app-release-unsigned.apk"
+          $signed = "WearOSMediaPlayer-${{ steps.version.outputs.version }}.apk"
+          $apksigner = Join-Path $env:ANDROID_HOME "build-tools/35.0.0/apksigner.bat"
+          & $apksigner sign --ks $keystore --ks-key-alias $env:ANDROID_KEY_ALIAS --ks-pass "pass:$env:ANDROID_KEYSTORE_PASSWORD" --key-pass "pass:$env:ANDROID_KEY_PASSWORD" --out $signed $unsigned
+          if ($LASTEXITCODE -ne 0) { throw "APK signing failed." }
+          & $apksigner verify --verbose $signed
+          if ($LASTEXITCODE -ne 0) { throw "Signed APK verification failed." }
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
