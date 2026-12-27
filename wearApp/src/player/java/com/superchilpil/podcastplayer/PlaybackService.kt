@@ -67,7 +67,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun saveQueue() {
-        if (!::player.isInitialized || player.mediaItemCount == 0) return
+        if (!::player.isInitialized) return
+        if (player.mediaItemCount == 0) {
+            preferences.edit().remove(KEY_QUEUE).remove(KEY_INDEX).remove(KEY_POSITION).apply()
+            return
+        }
         val rows = JSONArray()
         repeat(player.mediaItemCount) { index ->
             val item = player.getMediaItemAt(index)
