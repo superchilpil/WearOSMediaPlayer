@@ -307,56 +307,80 @@ private fun PlayerApp(
                     SettingsPage(onRescan = { refreshLibrary() })
                 } else if (selectedTab == "Playing") {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = 15.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Spacer(Modifier.height(5.dp))
                         Text(
                             currentTitle ?: "Nothing playing",
                             color = Color(0xFFFFF1D6),
-                            fontSize = 17.sp,
-                            lineHeight = 20.sp,
+                            fontSize = 16.sp,
+                            lineHeight = 19.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
-                        Spacer(Modifier.height(25.dp))
+                        if (!currentArtist.isNullOrBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                currentArtist,
+                                color = Color(0xFFD0C8BE),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        Spacer(Modifier.height(13.dp))
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                            Box(
+                                Modifier.fillMaxWidth().height(3.dp)
+                                    .background(Color.White.copy(alpha = 0.28f), CircleShape)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
+                                        .background(Color(0xFFFF7138), CircleShape)
+                                )
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime(position), color = Color(0xFFE6DAD0), fontSize = 9.sp)
+                                Text(formatTime(duration), color = Color(0xFFE6DAD0), fontSize = 9.sp)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlayerSideControl("⏮", enabled = hasQueue) {
+                            PlayerSideControl("◀|", enabled = hasQueue) {
                                 controller?.seekToPreviousMediaItem()
                             }
-                            Spacer(Modifier.width(18.dp))
+                            Spacer(Modifier.width(13.dp))
                             PlayerPlayPauseButton(isPlaying, enabled = hasQueue || tracks.isNotEmpty()) {
                                 if (isPlaying) controller?.pause()
                                 else if (hasQueue) controller?.play()
                                 else if (tracks.isNotEmpty()) playAt(0)
                             }
-                            Spacer(Modifier.width(18.dp))
-                            PlayerSideControl("⏭", enabled = hasQueue) {
+                            Spacer(Modifier.width(13.dp))
+                            PlayerSideControl("|▶", enabled = hasQueue) {
                                 controller?.seekToNextMediaItem()
                             }
                         }
-                        Spacer(Modifier.height(19.dp))
+                        Spacer(Modifier.weight(1f))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PlayerUtilityButton("⇄") {
-                                controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+                            PlayerUtilityButton("≡", description = "Library") {
+                                scope.launch { pagerState.animateScrollToPage(0) }
                             }
-                            PlayerUtilityButton("↻") {
-                                controller?.let {
-                                    it.repeatMode = when (it.repeatMode) {
-                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                        else -> Player.REPEAT_MODE_OFF
-                                    }
-                                }
+                            Spacer(Modifier.width(18.dp))
+                            PlayerUtilityButton("•••", description = "Settings") {
+                                scope.launch { pagerState.animateScrollToPage(2) }
                             }
                         }
                     }
@@ -511,10 +535,15 @@ private fun PlayerSideControl(symbol: String, enabled: Boolean = true, onClick: 
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(42.dp)
+        modifier = Modifier.size(48.dp)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(symbol, color = Color(0xFFFF7138), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(
+                symbol,
+                color = if (enabled) Color(0xFFFF7138) else Color(0xFFFF7138).copy(alpha = 0.35f),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -524,22 +553,22 @@ private fun PlayerPlayPauseButton(isPlaying: Boolean, enabled: Boolean = true, o
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(78.dp).background(Color(0xFFFF7138), CircleShape)
+        modifier = Modifier.size(76.dp).background(Color(0xFFFF7138), CircleShape)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (isPlaying) "Ⅱ" else "▶", color = Color.Black, fontSize = 31.sp, fontWeight = FontWeight.Bold)
+            Text(if (isPlaying) "Ⅱ" else "▶", color = Color(0xFF21130D), fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun PlayerUtilityButton(symbol: String, onClick: () -> Unit) {
+private fun PlayerUtilityButton(symbol: String, description: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier.size(46.dp).background(Color(0xFF252525).copy(alpha = 0.92f), CircleShape)
+        modifier = Modifier.size(44.dp).background(Color(0xFF282321).copy(alpha = 0.9f), CircleShape)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(symbol, color = Color(0xFFFF7138), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(symbol, color = Color(0xFFFF7138), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
