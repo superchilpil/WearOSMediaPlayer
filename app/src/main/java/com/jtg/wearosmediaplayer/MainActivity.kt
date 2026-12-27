@@ -340,7 +340,7 @@ private fun PlayerApp(
                     }
                     Text("Rotate crown for volume", color = Muted, fontSize = 9.sp,
                         modifier = Modifier.padding(bottom = 3.dp))
-else {
+                } else {
                     Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("YOUR LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
