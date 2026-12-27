@@ -14,8 +14,10 @@ import java.util.Locale
 class AudioLibrary {
     fun scan(context: Context, treeUri: Uri? = null): List<AudioItem> {
         val found = linkedMapOf<String, AudioItem>()
-        scanMediaStore(context, found)
+        // Prefer the Podcast Manager directory so the library is a real folder tree,
+        // not a flat mixture of every audio file indexed on the watch.
         scanDefaultPodcastDirectory(found)
+        if (found.isEmpty()) scanMediaStore(context, found)
         if (treeUri != null) {
             try {
                 scanTree(context, treeUri).forEach { found[it.uri.toString()] = it }
