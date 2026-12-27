@@ -3,7 +3,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 title WearOSMediaPlayer Installer
 
 rem The debug build uses applicationIdSuffix = ".dev".
-set "PACKAGE=com.superchilpil.podcastplayer.dev"
+set "PACKAGE=com.jtg.wearosmediaplayer"
 set "APK=%~1"
 set "RESULT=1"
 set "SCRIPT_DIR=%~dp0"
