@@ -32,7 +32,7 @@ Music/Podcasts/.wearosmediaplayer/episodes/
 Music/Podcasts/.wearosmediaplayer/thumbnails/
 ```
 
-Audio access and the sidecar folder grant are separate Android permissions. Sidecar integration should be validated against a real synced library before relying on every metadata field.
+Audio access and the sidecar folder grant are separate Android permissions. The player reads the version-1 manifest written by Podcast Manager (`videoId`, `title`, `channelName`, nested `playlist.title`, `thumbnail`, and `audioFile`). It matches by the YouTube ID embedded in the audio filename, with a filename fallback, and loads thumbnails from the sidecar package's `thumbnails` folder.
 
 ## Build and install
 
