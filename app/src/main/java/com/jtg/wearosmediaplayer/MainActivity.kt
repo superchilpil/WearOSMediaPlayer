@@ -70,8 +70,8 @@ class MainActivity : ComponentActivity() {
     private val controllerState = mutableStateOf<MediaController?>(null)
 
     private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { permissionState.value = it }
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissionState.value = hasAudioPermission() }
 
     private val folderPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -141,8 +141,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         permissionLauncher.launch(
-            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
-            else Manifest.permission.READ_EXTERNAL_STORAGE
+            if (Build.VERSION.SDK_INT >= 33) arrayOf(
+                Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.READ_MEDIA_IMAGES
+            ) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         )
     }
 
@@ -437,6 +439,60 @@ private fun PlayerApp(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // Keep essential playback controls visible while browsing the library.
+                    if ((controller?.mediaItemCount ?: 0) > 0) {
+                        val miniArtwork = controller?.currentMediaItem?.mediaMetadata?.artworkUri
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(Panel, RoundedCornerShape(17.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF293447)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (miniArtwork != null) {
+                                    AsyncImage(
+                                        model = miniArtwork,
+                                        contentDescription = "Current episode artwork",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text("♫", color = Accent, fontSize = 20.sp)
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    currentTitle ?: "Now playing",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    currentArtist ?: "Audio",
+                                    color = Muted,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(onClick = {
+                                if (isPlaying) controller?.pause() else controller?.play()
+                            }) {
+                                Text(if (isPlaying) "Ⅱ" else "▶", color = Accent, fontSize = 17.sp)
+                            }
+                            TextButton(onClick = { controller?.seekToNextMediaItem() }) {
+                                Text("»", color = Color.White, fontSize = 19.sp)
                             }
                         }
                     }
