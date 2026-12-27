@@ -356,15 +356,6 @@ private fun PlayerApp(
                             else if (tracks.isNotEmpty()) playAt(0)
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("YOUR LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                            Text("Podcasts & audio", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        TextButton(onClick = { refreshLibrary() }, enabled = !scanning) {
-                            Text(if (scanning) "Scanning…" else "↻ Scan", color = if (scanning) Muted else Accent, fontSize = 11.sp)
-                        }
-                    }
                     if (tracks.isEmpty()) {
                         Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center) {
@@ -440,9 +431,23 @@ private fun PlayerApp(
 
 @Composable
 private fun CompactTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = modifier.background(if (selected) Accent else Panel, RoundedCornerShape(50)).height(34.dp)) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier
+            .height(31.dp)
+            .background(
+                if (selected) Accent.copy(alpha = 0.95f) else Color(0xFF171D2A).copy(alpha = 0.82f),
+                RoundedCornerShape(50)
+            )
+    ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(label, color = if (selected) Ink else Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                label,
+                color = if (selected) Ink else Color(0xFFB6C0CF),
+                fontSize = 10.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
         }
     }
 }
