@@ -11,7 +11,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.superchilpil.podcastplayer"
+        applicationId = "com.jtg.wearosmediaplayer"
         minSdk = 30
         targetSdk = 35
         versionCode = libs.versions.version.code.get().toInt()
@@ -20,7 +20,7 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".dev"; versionNameSuffix = "-dev" }
+        debug { versionNameSuffix = "-dev" }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
