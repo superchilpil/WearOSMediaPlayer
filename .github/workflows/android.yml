@@ -36,6 +36,9 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
       - name: Run watch unit tests
         run: ./gradlew --no-daemon --stacktrace :wearApp:testDebugUnitTest
 
