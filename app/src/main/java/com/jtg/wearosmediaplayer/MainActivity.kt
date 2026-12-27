@@ -258,6 +258,17 @@ private fun PlayerApp(
 
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold { contentPadding ->
+            if (selectedTab == "Playing" && artwork != null) {
+                AsyncImage(
+                    model = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f))
+                )
+            }
             Column(
                 Modifier.fillMaxSize().padding(contentPadding).background(Ink).focusRequester(focusRequester)
                     .onPreRotaryScrollEvent { event ->
