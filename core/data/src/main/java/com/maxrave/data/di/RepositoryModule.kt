@@ -68,7 +68,7 @@ val repositoryModule =
         }
 
         single<PodcastRepository> {
-            PodcastRepositoryImpl(get(), get())
+            PodcastRepositoryImpl(get())
         }
 
         single<SearchRepository> {
