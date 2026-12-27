@@ -87,7 +87,6 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.material)
-    androidTestImplementation(project(":j2v8"))
 }
 tasks.withType<CompileArtProfileTask> {
     enabled = false
