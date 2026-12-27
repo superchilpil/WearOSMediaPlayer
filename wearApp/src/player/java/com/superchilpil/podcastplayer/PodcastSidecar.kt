@@ -14,7 +14,6 @@ internal data class PodcastSidecar(
     val playlistTitle: String,
     val audioFile: String,
     val thumbnail: String,
-    val thumbnailName: String,
 ) {
     companion object {
         fun parse(json: String, manifestName: String): PodcastSidecar? = runCatching {
@@ -32,7 +31,6 @@ internal data class PodcastSidecar(
                     .ifBlank { root.text("playlist") },
                 audioFile = root.text("audioFile"),
                 thumbnail = root.text("thumbnail"),
-                thumbnailName = root.text("thumbnail").substringAfterLast('/').substringAfterLast('\\\\'),
             )
         }.getOrNull()
     }
