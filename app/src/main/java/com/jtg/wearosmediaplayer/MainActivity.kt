@@ -294,12 +294,13 @@ private fun PlayerApp(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                if (selectedTab == "Library") {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        CompactTab("Library", true, Modifier.weight(1f)) { selectedTab = "Library" }
-                        CompactTab("Playing", false, Modifier.weight(1f)) {
-                            if (hasQueue) selectedTab = "Playing" else if (tracks.isNotEmpty()) playAt(0)
-                        }
+                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    CompactTab("Library", selectedTab == "Library", Modifier.weight(1f)) {
+                        selectedTab = "Library"
+                    }
+                    CompactTab("Playing", selectedTab == "Playing", Modifier.weight(1f)) {
+                        if (hasQueue) selectedTab = "Playing"
+                        else if (tracks.isNotEmpty()) playAt(0)
                     }
                 }
 
