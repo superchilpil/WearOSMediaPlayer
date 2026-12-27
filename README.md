@@ -25,3 +25,42 @@ gradle :app:assembleDebug
 GitHub Actions will publish a debug APK artifact on pushes, pull requests, and manual dispatch.
 
 Application ID: `com.jtg.wearosmediaplayer`
+
+
+## Windows watch testing
+
+After building a debug APK, connect the watch over USB or wireless debugging and run:
+
+```bat
+install-apk.bat
+```
+
+The script reads `%LOCALAPPDATA%\\PixelWatchPodcastManager\\settings.json` and uses its `AdbPath` setting when present. If no override is configured, it uses the Podcast Manager managed-tools default:
+
+`%LOCALAPPDATA%\\PixelWatchPodcastManager\\Tools\\platform-tools\\adb.exe`
+
+You can pass a specific APK as the first argument and an ADB device serial as the second:
+
+```bat
+install-apk.bat "C:\\path\\to\\app-debug.apk" "192.168.1.50:5555"
+```
+
+The GitHub test workflow runs on a hosted Windows runner and uploads the APK; it cannot access the ADB installation or connected watch on your personal PC. Download the workflow artifact, then run the batch file locally.
+
+## Release signing setup
+
+Android release APKs must be signed with a stable key so later releases can update an existing installation. Generate a keystore once and keep a secure backup:
+
+```powershell
+keytool -genkeypair -v -keystore wearos-release.jks -alias wearosmediaplayer -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\wearos-release.jks")) | Set-Clipboard
+```
+
+Add these repository Actions secrets under **Settings → Secrets and variables → Actions**:
+
+- `ANDROID_SIGNING_KEY_BASE64` — the Base64 value copied above.
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password.
+- `ANDROID_KEY_ALIAS` — `wearosmediaplayer` (if using the command above).
+- `ANDROID_KEY_PASSWORD` — key password.
+
+Do not commit the keystore or passwords. Keep the same key for every future release.
