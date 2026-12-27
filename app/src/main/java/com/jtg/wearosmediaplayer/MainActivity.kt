@@ -181,6 +181,12 @@ private fun PlayerApp(
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
     var playbackRevision by remember(controller) { mutableIntStateOf(0) }
+    LaunchedEffect(controller) {
+        while (controller != null) {
+            kotlinx.coroutines.delay(500)
+            playbackRevision++
+        }
+    }
     val currentTitle = remember(playbackRevision, controller) {
         controller?.currentMediaItem?.mediaMetadata?.title?.toString()
     }
@@ -314,8 +320,25 @@ private fun PlayerApp(
                                 overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Text(currentArtist ?: "Choose something from your library", color = Muted,
                                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val duration = controller?.duration?.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                            val position = controller?.currentPosition?.coerceIn(0L, duration) ?: 0L
+                            val progress = if (duration > 0L) position.toFloat() / duration.toFloat() else 0f
+                            Spacer(Modifier.height(12.dp))
+                            Box(
+                                Modifier.fillMaxWidth().height(4.dp)
+                                    .background(Color(0xFF354052), CircleShape)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
+                                        .background(Accent, CircleShape)
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime(position), color = Muted, fontSize = 9.sp)
+                                Text(if (duration > 0L) formatTime(duration) else "--:--", color = Muted, fontSize = 9.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
                                 Button(onClick = {
                                     if (isPlaying) controller?.pause()
@@ -323,6 +346,30 @@ private fun PlayerApp(
                                     else if (tracks.isNotEmpty()) playAt(0)
                                 }) { Text(if (isPlaying) "Pause" else "Play") }
                                 Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = {
+                                    controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+                                }) {
+                                    Text(if (controller?.shuffleModeEnabled == true) "Shuffle on" else "Shuffle",
+                                        color = if (controller?.shuffleModeEnabled == true) Accent else Muted, fontSize = 10.sp)
+                                }
+                                TextButton(onClick = {
+                                    controller?.let {
+                                        it.repeatMode = when (it.repeatMode) {
+                                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                            else -> Player.REPEAT_MODE_OFF
+                                        }
+                                    }
+                                }) {
+                                    Text(when (controller?.repeatMode) {
+                                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                                        else -> "Repeat off"
+                                    }, color = if (controller?.repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, fontSize = 10.sp)
+                                }
                             }
                         }
                     Spacer(Modifier.height(8.dp))
@@ -369,8 +416,21 @@ private fun PlayerApp(
                                             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(Modifier.size(34.dp).background(Color(0xFF293447), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                                Text("♫", color = Accent, fontSize = 19.sp)
+                                            Box(
+                                                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                                                    .background(Color(0xFF293447)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (track.artworkUri != null) {
+                                                    AsyncImage(
+                                                        model = track.artworkUri,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Text("♫", color = Accent, fontSize = 19.sp)
+                                                }
                                             }
                                             Spacer(Modifier.width(9.dp))
                                             Column(Modifier.weight(1f)) {
