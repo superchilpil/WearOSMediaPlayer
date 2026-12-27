@@ -57,7 +57,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "ANDROID_MUSIC",
                 clientVersion = "7.27.52",
-                api_key = "AIzaSyAOghZGza2MQSZkY_zfZ370N-PUdXEo8AI",
+                api_key = "",
                 userAgent = USER_AGENT_ANDROID,
                 osName = "Android",
                 osVersion = "11",
@@ -68,7 +68,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "ANDROID",
                 clientVersion = "17.13.3",
-                api_key = "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
+                api_key = "",
                 userAgent = USER_AGENT_ANDROID,
             )
 
@@ -76,7 +76,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "ANDROID_VR",
                 clientVersion = "1.60.19",
-                api_key = "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
+                api_key = "",
                 userAgent = USER_AGENT_ANDROID_VR,
                 deviceMake = "Oculus",
                 deviceModel = "Quest 3",
@@ -106,7 +106,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "WEB",
                 clientVersion = "2.20250312.04.00",
-                api_key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX3",
+                api_key = "",
                 userAgent = USER_AGENT_WEB,
             )
 
@@ -114,7 +114,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "WEB_REMIX",
                 clientVersion = "1.20260707.12.00",
-                api_key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30",
+                api_key = "",
                 userAgent = USER_AGENT_WEB,
                 referer = REFERER_YOUTUBE_MUSIC,
                 xClientName = 67,
@@ -124,7 +124,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "WEB_EMBEDDED_PLAYER",
                 clientVersion = "2.20260708.00.00",
-                api_key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30",
+                api_key = "",
                 userAgent = com.maxrave.common.PlaybackUserAgents.EMBEDDED,
                 referer = "https://www.youtube.com/",
                 xClientName = 56,
@@ -134,7 +134,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
                 clientVersion = "2.0",
-                api_key = "AIzaSyDCU8hByM-4DrUqRUYnGn-3llEO78bcxq8",
+                api_key = "",
                 userAgent = "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15",
             )
 
@@ -142,7 +142,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "TVHTML5",
                 clientVersion = "7.20260707.07.00",
-                api_key = "AIzaSyDCU8hByM-4DrUqRUYnGn-3llEO78bcxq8",
+                api_key = "",
                 userAgent = com.maxrave.common.PlaybackUserAgents.TV,
                 xClientName = 7,
             )
@@ -154,7 +154,7 @@ data class YouTubeClient(
                 deviceMake = "Apple",
                 deviceModel = "iPhone16,2",
                 userAgent = USER_AGENT_IOS,
-                api_key = "AIzaSyB-63vPrdThhKuerbB2N_l7Kwwcxj6yUAc",
+                api_key = "",
                 osName = "iPhone",
                 osVersion = "17.5.1.21F90",
                 timeZone = "UTC",
@@ -166,7 +166,7 @@ data class YouTubeClient(
             YouTubeClient(
                 clientName = "MWEB",
                 clientVersion = "2.20241202.07.00",
-                api_key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX3",
+                api_key = "",
                 userAgent = USER_AGENT_MWEB,
                 timeZone = "UTC",
                 utcOffsetMinutes = 0,
