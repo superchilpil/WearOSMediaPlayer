@@ -77,6 +77,7 @@ fun DiscoverScreen(
     openSearch: () -> Unit,
     openPlaylistsDirectory: () -> Unit,
     openDownloads: () -> Unit,
+    openLocalPodcasts: () -> Unit,
     openNowPlaying: () -> Unit,
     openQueue: () -> Unit,
     openLibrary: () -> Unit,
@@ -166,6 +167,7 @@ fun DiscoverScreen(
             QuickActions(
                 QuickAction("Playlists", Icons.AutoMirrored.Filled.QueueMusic, openPlaylistsDirectory),
                 QuickAction("Downloads", Icons.Filled.Download, openDownloads),
+                QuickAction("Podcasts", Icons.Filled.MusicNote, openLocalPodcasts),
             )
         }
 
