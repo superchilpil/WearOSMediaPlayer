@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState as rememberHorizontalScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -187,7 +186,7 @@ private fun PodcastPlayerApp(controller: MediaController?, hasAudioPermission: B
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("PODCAST PLAYER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberHorizontalScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
             TabButton("Library", tab == 0, Icons.Rounded.LibraryMusic) { tab = 0; selectedPlaylist = null }
             TabButton("Queue", tab == 1, Icons.Rounded.QueueMusic) { tab = 1 }
             TabButton("Lists", tab == 2, Icons.Rounded.PlaylistAdd) { tab = 2 }
