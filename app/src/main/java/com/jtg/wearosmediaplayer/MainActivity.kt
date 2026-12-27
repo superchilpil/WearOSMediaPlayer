@@ -29,7 +29,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.wear.compose.material3.AppScaffold
@@ -132,6 +131,10 @@ private fun PlayerApp(
     val controller = controllerState.value
     val scope = rememberCoroutineScope()
     var playbackRevision by remember(controller) { mutableIntStateOf(0) }
+    val currentTitle = remember(playbackRevision, controller) {
+        controller?.currentMediaItem?.mediaMetadata?.title?.toString()
+    }
+    val isPlaying = remember(playbackRevision, controller) { controller?.isPlaying == true }
 
     DisposableEffect(controller) {
         if (controller == null) return@DisposableEffect onDispose { }
@@ -202,19 +205,17 @@ private fun PlayerApp(
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
                 Text("Wear OS Media Player", style = MaterialTheme.typography.titleMedium)
-                val currentTitle = controller?.currentMediaItem?.mediaMetadata?.title?.toString()
                 Text(
-                    currentTitle
-                        ?: "Offline audio player",
+                    currentTitle ?: "Offline audio player",
                     maxLines = 1
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = {
-                        if (controller?.isPlaying == true) controller.pause()
+                        if (isPlaying) controller?.pause()
                         else if ((controller?.mediaItemCount ?: 0) > 0) controller?.play()
                         else if (tracks.isNotEmpty()) playAt(0)
                     }) {
-                        Text(if (controller?.isPlaying == true) "Pause" else "Play")
+                        Text(if (isPlaying) "Pause" else "Play")
                     }
                     Button(onClick = { controller?.seekToPreviousMediaItem() }) { Text("Prev") }
                     Button(onClick = { controller?.seekToNextMediaItem() }) { Text("Next") }
