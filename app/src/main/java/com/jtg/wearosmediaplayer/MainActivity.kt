@@ -107,13 +107,8 @@ class MainActivity : ComponentActivity() {
                     folderUri = folderUriState.value,
                     onRequestPermission = { requestAudioPermission() },
                     onChooseFolder = {
-                        try {
-                            folderPicker.launch(null)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(this, "This watch does not provide a folder picker. Use the Music library instead.", Toast.LENGTH_LONG).show()
-                        } catch (error: Exception) {
-                            Toast.makeText(this, "Unable to open folder picker: " + (error.message ?: "unknown error"), Toast.LENGTH_LONG).show()
-                        }
+                        // Some Wear OS images ship without a document picker.
+                        // The library scan reads the Podcast Manager sync directory directly.
                     }
                 )
             }
@@ -382,8 +377,8 @@ private fun PlayerApp(
                         Button(onClick = { refreshLibrary() }, enabled = !scanning, modifier = Modifier.weight(1f)) {
                             Text(if (scanning) "Scanning" else "Refresh")
                         }
-                        Button(onClick = onChooseFolder, modifier = Modifier.weight(1f)) {
-                            Text(if (folderUri == null) "Choose folder" else "Podcast folder")
+                        Button(onClick = { refreshLibrary() }, modifier = Modifier.weight(1f)) {
+                            Text("Scan Podcasts")
                         }
                     }
                     if (tracks.isEmpty()) {
@@ -391,8 +386,7 @@ private fun PlayerApp(
                         Text(if (scanning) "Looking for audio…" else "No audio found",
                             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (folderUri == null) "Choose your Music or Podcasts folder to add synced files."
-                            else "Check that audio files are inside the selected folder.",
+                            "Sync audio to Music/Podcasts with Podcast Manager, then scan again.",
                             color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                         if (!permissionState.value) {
