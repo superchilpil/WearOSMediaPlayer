@@ -47,6 +47,7 @@ import com.maxrave.simpmusic.wear.ui.screens.LikedAlbumsScreen
 import com.maxrave.simpmusic.wear.ui.screens.LikedPlaylistsScreen
 import com.maxrave.simpmusic.wear.ui.screens.LikedSongsScreen
 import com.maxrave.simpmusic.wear.ui.screens.LoginScreen
+import com.maxrave.simpmusic.wear.ui.screens.LocalPodcastsScreen
 import com.maxrave.simpmusic.wear.ui.screens.NowPlayingScreen
 import com.maxrave.simpmusic.wear.ui.screens.OnlinePlaylistsScreen
 import com.maxrave.simpmusic.wear.ui.screens.PlaylistScreen
@@ -77,6 +78,7 @@ private object Routes {
     const val FOLLOWED_RELEASES = "followed_releases"
     const val LIKED_PLAYLISTS = "liked_playlists"
     const val FAVORITE_PODCASTS = "favorite_podcasts"
+    const val LOCAL_PODCASTS = "local_podcasts"
     const val PODCAST_EPISODES = "podcast_episodes"
     const val DOWNLOADED_COLLECTIONS = "downloaded_collections"
     const val NOW_PLAYING = "now_playing"
@@ -183,6 +185,7 @@ fun WearAppRoot(
                     openSearch = { navController.navigate(Routes.SEARCH) },
                     openPlaylistsDirectory = { navController.navigate(Routes.PLAYLISTS) },
                     openDownloads = { navController.navigate(Routes.DOWNLOADS) },
+                    openLocalPodcasts = { navController.navigate(Routes.LOCAL_PODCASTS) },
                     openNowPlaying = { navController.navigate(Routes.NOW_PLAYING) },
                     openQueue = { navController.navigate(Routes.QUEUE) },
                     openLibrary = { navController.navigate(Routes.LIBRARY) },
@@ -310,6 +313,13 @@ fun WearAppRoot(
                 LikedPlaylistsScreen(
                     onBack = { navController.popBackStack() },
                     openPlaylist = { playlistId -> navController.navigate("${Routes.YT_PLAYLIST}/${encodeNavArg(playlistId)}") },
+                )
+            }
+            composable(Routes.LOCAL_PODCASTS) {
+                LocalPodcastsScreen(
+                    mediaPlayerHandler = mediaPlayerHandler,
+                    onBack = { navController.popBackStack() },
+                    openNowPlaying = { navController.navigate(Routes.NOW_PLAYING) },
                 )
             }
             composable(Routes.FAVORITE_PODCASTS) {
