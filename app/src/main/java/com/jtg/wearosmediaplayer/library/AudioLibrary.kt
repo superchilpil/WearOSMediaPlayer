@@ -44,12 +44,21 @@ class AudioLibrary {
                         val obj = JSONObject(manifest.readText())
                         val audioPath = obj.optString("audioFile")
                         if (audioPath.isNotBlank() && audioPath != "null") {
-                            val audio = File(metadataDirectory, audioPath).canonicalFile
-                            if (audio.isFile) manifests[audio.path.lowercase(Locale.ROOT)] = obj
+                            val audioCandidates = listOf(
+                                File(metadataDirectory, audioPath),
+                                File(root, audioPath)
+                            )
+                            val audio = audioCandidates.firstOrNull { it.isFile }?.canonicalFile
+                            if (audio != null) manifests[audio.path.lowercase(Locale.ROOT)] = obj
                         }
                     } catch (_: Exception) { /* Ignore an invalid manifest and keep scanning. */ }
                 }
         }
+
+        val manifestsByFilename = manifests.values
+            .groupBy { File(it.optString("audioFile")).name.lowercase(Locale.ROOT) }
+            .filterValues { it.size == 1 }
+            .mapValues { it.value.single() }
 
         val visited = hashSetOf<String>()
         fun visit(directory: File, depth: Int) {
@@ -62,10 +71,17 @@ class AudioLibrary {
                         if (!file.name.equals(".wearosmediaplayer", true)) visit(file, depth + 1)
                     } else if (file.extension.lowercase(Locale.ROOT) in AUDIO_EXTENSIONS && file.canRead()) {
                         val info = manifests[file.canonicalPath.lowercase(Locale.ROOT)]
+                            ?: manifestsByFilename[file.name.lowercase(Locale.ROOT)]
                         val thumbnailPath = info?.optString("thumbnail")
                         val thumbnail = if (!thumbnailPath.isNullOrBlank() && thumbnailPath != "null") {
-                            try { File(metadataDirectory, thumbnailPath).canonicalFile.takeIf { it.isFile }?.let(Uri::fromFile) }
-                            catch (_: Exception) { null }
+                            try {
+                                val candidates = listOf(
+                                    File(metadataDirectory, thumbnailPath),
+                                    File(root, thumbnailPath),
+                                    File(root, ".wearosmediaplayer/thumbnails/${info.optString("videoId")}.jpg")
+                                )
+                                candidates.firstOrNull { it.isFile }?.canonicalFile?.let(Uri::fromFile)
+                            } catch (_: Exception) { null }
                         } else null
                         val uri = Uri.fromFile(file)
                         found[uri.toString()] = AudioItem(
