@@ -36,6 +36,8 @@ android {
 
     sourceSets {
         getByName("main") { java.setSrcDirs(listOf("src/player/java")) }
+        getByName("debug") { java.setSrcDirs(emptyList<String>()) }
+        getByName("release") { java.setSrcDirs(emptyList<String>()) }
         getByName("test") { java.setSrcDirs(listOf("src/playerTest/java")) }
         getByName("androidTest") { java.setSrcDirs(emptyList<String>()) }
     }
