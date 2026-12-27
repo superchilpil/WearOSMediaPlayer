@@ -186,6 +186,7 @@ private fun PodcastPlayerApp(
     val playlistStore = remember(context) { PlaylistStore(context) }
     var playlists by remember { mutableStateOf(emptyMap<String, Set<Long>>()) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var selectedFolder by remember { mutableStateOf<String?>(null) }
     var newPlaylistName by remember { mutableStateOf("") }
     var episodeToAdd by remember { mutableStateOf<PodcastEpisode?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -242,11 +243,13 @@ private fun PodcastPlayerApp(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("PODCAST PLAYER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TabButton("Library", tab == 0, Icons.Rounded.LibraryMusic) { tab = 0; selectedPlaylist = null }
+        Text("WEAROS MEDIA PLAYER", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TabButton("Library", tab == 0, Icons.Rounded.LibraryMusic) { tab = 0; selectedPlaylist = null; selectedFolder = null }
             TabButton("Queue", tab == 1, Icons.Rounded.QueueMusic) { tab = 1 }
-            TabButton("Lists", tab == 2, Icons.Rounded.PlaylistAdd) { tab = 2 }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TabButton("Playlists", tab == 2, Icons.Rounded.PlaylistAdd) { tab = 2 }
             TabButton("Storage", tab == 3, Icons.Rounded.Storage) { tab = 3 }
         }
         when (tab) {
@@ -256,37 +259,62 @@ private fun PodcastPlayerApp(
                     androidx.compose.material3.Button(onClick = requestPermission) { Text("Grant access") }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${episodes.size} episodes", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        val folders = episodes.map { it.path.substringBeforeLast('/', "").ifBlank { "Unsorted" } }.distinct().sorted()
+                    val activeFolder = selectedFolder
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (activeFolder == null) "${episodes.size} audio files" else activeFolder.substringAfterLast('/'),
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                         IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, "Refresh library") }
                     }
                     TextButton(onClick = chooseSidecarFolder) {
-                        Text(if (sidecarFolderUri == null) "Connect Podcast Manager artwork" else "Podcast Manager artwork connected")
+                        Text(if (sidecarFolderUri == null) "Select Podcast Manager library folder" else "Change library folder")
                     }
-                    if (episodes.isEmpty()) Text("No audio found in Music/Podcasts.")
-                    episodes.forEach { episode ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                modifier = Modifier.weight(1f).clickable {
-                                    val player = controller ?: return@clickable
-                                    val items = episodes.map { it.toMediaItem() }
-                                    player.setMediaItems(items, episodes.indexOf(episode), 0L)
-                                    player.prepare()
-                                    player.play()
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
-                                shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
-                                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Artwork(episode.artworkUri, Modifier.size(42.dp))
-                                    Spacer(Modifier.width(8.dp))
+                    if (episodes.isEmpty()) {
+                        Text("No audio files found. Select the folder mirrored by Podcast Manager, then refresh.")
+                    } else if (activeFolder == null) {
+                        folders.forEach { folder ->
+                            Surface(Modifier.fillMaxWidth().clickable { selectedFolder = folder },
+                                shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                        Text(episode.playlist, maxLines = 1, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+                                        Text(folder.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${episodes.count { it.path.substringBeforeLast('/', "").ifBlank { "Unsorted" } == folder }} tracks",
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     }
                                 }
                             }
-                            IconButton(onClick = { episodeToAdd = episode }) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
-                            IconButton(onClick = { deleteEpisode(episode) }) { Icon(Icons.Rounded.Delete, "Delete episode") }
+                        }
+                    } else {
+                        TextButton(onClick = { selectedFolder = null }) { Text("‹ All folders") }
+                        val visibleEpisodes = episodes.filter {
+                            it.path.substringBeforeLast('/', "").ifBlank { "Unsorted" } == activeFolder
+                        }
+                        visibleEpisodes.forEach { episode ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(Modifier.weight(1f).clickable {
+                                    val player = controller ?: return@clickable
+                                    val items = visibleEpisodes.map { it.toMediaItem() }
+                                    player.setMediaItems(items, visibleEpisodes.indexOf(episode), 0L)
+                                    player.prepare()
+                                    player.play()
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Artwork(episode.artworkUri, Modifier.size(40.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(episode.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(episode.artist.ifBlank { episode.path.substringAfterLast('/') },
+                                                maxLines = 1, color = MaterialTheme.colorScheme.secondary,
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                                IconButton(onClick = { episodeToAdd = episode }) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
+                                IconButton(onClick = { deleteEpisode(episode) }) { Icon(Icons.Rounded.Delete, "Delete episode") }
+                            }
                         }
                     }
                 }
