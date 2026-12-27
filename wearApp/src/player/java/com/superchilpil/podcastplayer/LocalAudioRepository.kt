@@ -91,7 +91,7 @@ class LocalAudioRepository(private val context: Context) {
             // the JSON file. Resolve thumbnail paths within the selected package.
             val audioName = sidecar.audioFile.substringAfterLast('/').substringAfterLast('\\')
             val episode = episodes.firstOrNull { candidate ->
-                (sidecar.videoId.isNotBlank() && candidate.path.contains("[$" + sidecar.videoId + "]")) ||
+                (sidecar.videoId.isNotBlank() && candidate.path.contains("[" + sidecar.videoId + "]")) ||
                     (audioName.isNotBlank() && candidate.path.endsWith(audioName, ignoreCase = true))
             } ?: return@forEach
 
