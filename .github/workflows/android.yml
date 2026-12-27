@@ -1,66 +1,107 @@
-name: Test - Build Wear OS APK
-
-on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main, develop ]
-  workflow_dispatch:
-
+name: Android CI (unsigned)
 permissions:
   contents: read
 
 concurrency:
-  group: wearosmediaplayer-${{ github.ref }}
+  group: android-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx3072m
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "main"
+    paths-ignore:
+      - "README.md"
+      - "asset/**"
+      - ".github/**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+  pull_request:
+    branches: [ "main" ]
+    paths-ignore:
+      - "README.md"
+      - "asset/**"
+      - ".github/**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
 
 jobs:
   build-and-test:
-    name: Build, test, and upload debug APK
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-37
-            build-tools;36.0.0
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
-      - name: Show build environment
-        shell: pwsh
-        run: |
-          java -version
-          gradle --version
-          sdkmanager --list_installed
-      - name: Run unit tests and build debug APK
-        shell: pwsh
-        run: |
-          gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace
-          if ($LASTEXITCODE -ne 0) { throw "Gradle build or tests failed." }
-      - name: Prepare watch installation bundle
-        if: success()
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path install-bundle | Out-Null
-          Copy-Item "app/build/outputs/apk/debug/app-debug.apk" "install-bundle/app-debug.apk"
-          Copy-Item "install-apk.bat" "install-bundle/install-apk.bat"
+          submodules: "recursive"
 
-      - name: Upload watch installer and test results
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check release tooling
+        run: python3 -m unittest discover -s tests
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: "temurin"
+          cache: "gradle"
+
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Lint watch and companion
+        run: ./gradlew --no-daemon --no-configuration-cache :wearApp:lintDebug :wearApp:lintRelease :companionApp:lintDebug :companionApp:lintRelease
+
+      - name: Build phone debug and watch/companion debug and minified APKs
+        run: ./gradlew --no-daemon --no-configuration-cache --max-workers=1 --stacktrace :app:assembleFossDebug :wearApp:assembleDebug :wearApp:assembleDebugAndroidTest :wearApp:assembleRelease :companionApp:assembleDebug :companionApp:assembleDebugAndroidTest :companionApp:assembleRelease
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon --no-configuration-cache :domain:testDebugUnitTest :common:testDebugUnitTest :data:testDebugUnitTest :media3:testDebugUnitTest :app:testFossDebugUnitTest :wearApp:testDebugUnitTest :companionApp:testDebugUnitTest :kotlinYtmusicScraper:testDebugUnitTest
+
+      - name: Verify watch native payload isolation
+        run: |
+          python3 verify_wear_apk.py wearApp/build/outputs/apk/debug/wearApp-debug.apk
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          python3 verify_wear_apk.py wearApp/build/outputs/apk/release/wearApp-release-unsigned.apk --release --aapt2 "$aapt2"
+
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks
+          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/foss/debug/*.apk
+            wearApp/build/outputs/apk/debug/*.apk
+            companionApp/build/outputs/apk/debug/*.apk
+
+      - name: Upload unsigned minified APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-minified-apks
+          if-no-files-found: error
+          path: |
+            wearApp/build/outputs/apk/release/wearApp-release-unsigned.apk
+            companionApp/build/outputs/apk/release/companionApp-release-unsigned.apk
+
+      - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: WearOSMediaPlayer-test-${{ github.run_number }}
+          name: android-check-reports
           path: |
-            install-bundle/**
-            app/build/test-results/**
-            app/build/reports/tests/**
-          if-no-files-found: warn
-          retention-days: 21
+            **/build/test-results/test*UnitTest/*.xml
+            wearApp/build/reports/lint-results-*
+            companionApp/build/reports/lint-results-*
+
+      - name: Upload release mappings
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-mappings
+          if-no-files-found: error
+          path: |
+            wearApp/build/outputs/mapping/release/mapping.txt
+            companionApp/build/outputs/mapping/release/mapping.txt

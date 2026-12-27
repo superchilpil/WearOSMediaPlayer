@@ -1,6 +1,46 @@
-.gradle/
-**/build/
-local.properties
-.idea/
 *.iml
+.gradle
+/.gradle-user-home/
+/.android-home/
+/.kotlin-daemon/
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
 .DS_Store
+/build
+**/build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/app/release/
+crowdin.yml
+# Kotlin 2.0
+.kotlin/
+.idea
+/simpmusic.jks
+/ffmpeg-kit/build/
+
+# Sentry Config File
+sentry.properties
+/.claude/
+/_codex/
+/Screenshot_*_dev.png
+
+# Local signing files, exported device data and Python helper caches.
+*.keystore
+*.jks
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+*.apk
+*.aab
+*.apks
+
+# Generated release and article handoff bundles.
+/output/
