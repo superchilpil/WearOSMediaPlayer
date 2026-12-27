@@ -8,103 +8,116 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONObject
 import java.util.Locale
 
-/** Combines Android's indexed audio with the user-selected podcast folder. */
+/** Reads indexed media and a selected podcast folder without trusting optional provider columns. */
 class AudioLibrary {
     fun scan(context: Context, treeUri: Uri? = null): List<AudioItem> {
         val found = linkedMapOf<String, AudioItem>()
-        try {
-            val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(
-                MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-                MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
-                MediaStore.Audio.Media.RELATIVE_PATH
-            )
-            context.contentResolver.query(
-                collection, projection, null, null,
-                "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-            )?.use { cursor ->
-                val id = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val title = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val artist = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val album = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                val duration = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                val albumId = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-                val path = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
-                while (cursor.moveToNext()) {
-                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(id))
-                    found[uri.toString()] = AudioItem(
-                        uri, cursor.getString(title) ?: "Unknown title",
-                        cursor.getString(artist), cursor.getString(album),
-                        cursor.getLong(duration), cursor.getLong(albumId), cursor.getString(path)
-                    )
-                }
-            }
-        } catch (_: SecurityException) {
-            // SAF access can still work when broad media permission is denied.
-        } catch (_: IllegalArgumentException) {
-            // Some Wear OS media providers omit optional MediaStore columns.
-        }
-
+        scanMediaStore(context, found)
         if (treeUri != null) {
-            scanTree(context, treeUri).forEach { found[it.uri.toString()] = it }
+            try {
+                scanTree(context, treeUri).forEach { found[it.uri.toString()] = it }
+            } catch (_: Exception) {
+                // A provider failure should not crash the app or discard MediaStore results.
+            }
         }
         return found.values.sortedBy { it.title.lowercase(Locale.getDefault()) }
     }
 
+    private fun scanMediaStore(context: Context, found: MutableMap<String, AudioItem>) {
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projections = listOf(
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.RELATIVE_PATH),
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID),
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION),
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE)
+        )
+        for (projection in projections) {
+            val success = try {
+                context.contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
+                    val id = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                    val title = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                    if (id < 0 || title < 0) return@use false
+                    val artist = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                    val album = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                    val duration = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                    val albumId = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                    val path = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    while (cursor.moveToNext()) {
+                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(id))
+                        found[uri.toString()] = AudioItem(
+                            uri, cursor.getString(title)?.takeIf { it.isNotBlank() } ?: "Unknown title",
+                            artist.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                            album.takeIf { it >= 0 }?.let { cursor.getString(it) },
+                            duration.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
+                            albumId.takeIf { it >= 0 }?.let { cursor.getLong(it) } ?: 0L,
+                            path.takeIf { it >= 0 }?.let { cursor.getString(it) }
+                        )
+                    }
+                    true
+                } ?: false
+            } catch (_: Exception) { false }
+            if (success) return
+        }
+    }
+
     private fun scanTree(context: Context, treeUri: Uri): List<AudioItem> {
         val root = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
-        val metadata = readEpisodeMetadata(context, root)
+        val metadata = readEpisodeMetadata(context, root).mapKeys { normalize(it.key) }
         val result = mutableListOf<AudioItem>()
-
-        fun visit(directory: DocumentFile, relative: String) {
-            directory.listFiles().forEach { file ->
-                val name = file.name ?: return@forEach
-                val path = if (relative.isEmpty()) name else "$relative/$name"
-                if (file.isDirectory) {
-                    if (name != ".wearosmediaplayer") visit(file, path)
-                } else if (name.substringAfterLast('.', "").lowercase(Locale.ROOT) in AUDIO_EXTENSIONS) {
-                    val key = normalize(path)
-                    val info = metadata.entries.firstOrNull { (manifestPath, _) ->
-                        val normalized = normalize(manifestPath)
-                        key == normalized || key.endsWith("/$normalized") ||
-                            normalized.endsWith("/$key")
-                    }?.value
-                    val fallbackTitle = name.substringBeforeLast('.', name)
-                    result += AudioItem(
-                        uri = file.uri,
-                        title = info?.optString("title")?.takeIf { !it.isNullOrBlank() && it != "null" } ?: fallbackTitle,
-                        artist = info?.optString("channelName")?.takeIf { !it.isNullOrBlank() && it != "null" },
-                        album = info?.optString("playlistTitle")?.takeIf { !it.isNullOrBlank() && it != "null" },
-                        durationMs = 0L,
-                        albumId = 0L,
-                        relativePath = path
-                    )
-                }
+        val visited = hashSetOf<String>()
+        fun visit(dir: DocumentFile, relative: String, depth: Int) {
+            if (depth > 24 || result.size >= 5000 || !visited.add(dir.uri.toString())) return
+            val children = try { dir.listFiles() } catch (_: Exception) { return }
+            for (file in children) {
+                if (result.size >= 5000) break
+                val name = try { file.name } catch (_: Exception) { null } ?: continue
+                val path = if (relative.isEmpty()) name else relative + "/" + name
+                try {
+                    if (file.isDirectory) {
+                        if (!name.equals(".wearosmediaplayer", true)) visit(file, path, depth + 1)
+                    } else if (name.substringAfterLast('.', "").lowercase(Locale.ROOT) in AUDIO_EXTENSIONS) {
+                        val key = normalize(path)
+                        val info = metadata[key] ?: metadata.entries.firstOrNull { entry ->
+                            key.endsWith("/" + entry.key) || entry.key.endsWith("/" + key)
+                        }?.value
+                        result += AudioItem(
+                            file.uri,
+                            info?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: name.substringBeforeLast('.', name),
+                            info?.optString("channelName")?.takeIf { it.isNotBlank() && it != "null" },
+                            info?.optString("playlistTitle")?.takeIf { it.isNotBlank() && it != "null" },
+                            0L, 0L, path
+                        )
+                    }
+                } catch (_: Exception) { /* Skip inaccessible entries. */ }
             }
         }
-        visit(root, "")
+        visit(root, "", 0)
         return result
     }
 
     private fun readEpisodeMetadata(context: Context, root: DocumentFile): Map<String, JSONObject> {
-        val episodes = root.findFile(".wearosmediaplayer")?.findFile("episodes") ?: return emptyMap()
+        val folder = try { root.findFile(".wearosmediaplayer")?.findFile("episodes") }
+            catch (_: Exception) { null } ?: return emptyMap()
+        val files = try { folder.listFiles() } catch (_: Exception) { return emptyMap() }
         return buildMap {
-            episodes.listFiles().filter { it.isFile && it.name?.endsWith(".json", true) == true }
-                .forEach { manifest ->
-                    try {
-                        val json = context.contentResolver.openInputStream(manifest.uri)
-                            ?.bufferedReader()?.use { it.readText() } ?: return@forEach
-                        val obj = JSONObject(json)
-                        val audio = obj.optString("audioFile")
-                        if (audio.isNotBlank()) put(audio, obj)
-                    } catch (_: Exception) { }
-                }
+            files.filter { it.isFile && it.name?.endsWith(".json", true) == true }.forEach { file ->
+                try {
+                    val text = context.contentResolver.openInputStream(file.uri)?.bufferedReader()?.use { it.readText() }
+                        ?: return@forEach
+                    val obj = JSONObject(text)
+                    val audio = obj.optString("audioFile")
+                    if (audio.isNotBlank()) put(audio, obj)
+                } catch (_: Exception) { /* Ignore malformed metadata. */ }
+            }
         }
     }
 
-    private fun normalize(path: String): String =
-        path.replace('\\', '/').trim('/').lowercase(Locale.ROOT)
+    private fun normalize(path: String) = path.replace('\\', '/').trim('/').lowercase(Locale.ROOT)
 
     companion object {
         private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "wma")
