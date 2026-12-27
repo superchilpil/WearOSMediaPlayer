@@ -113,7 +113,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        if (!permissionState.value) requestAudioPermission()
+        if (!permissionState.value ||
+            (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED)
+        ) requestAudioPermission()
     }
 
     override fun onStart() {
@@ -138,6 +141,11 @@ class MainActivity : ComponentActivity() {
     private fun requestAudioPermission() {
         if (hasAudioPermission()) {
             permissionState.value = true
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
+            ) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES))
+            }
             return
         }
         permissionLauncher.launch(
