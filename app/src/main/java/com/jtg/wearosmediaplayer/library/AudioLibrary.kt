@@ -16,7 +16,7 @@ class AudioLibrary {
         )
         val result = mutableListOf<AudioItem>()
         context.contentResolver.query(
-            collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            collection, projection, null,
             null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
         )?.use { cursor ->
             val id = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
