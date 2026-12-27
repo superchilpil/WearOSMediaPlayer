@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -294,14 +295,8 @@ private fun PlayerApp(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    CompactTab("Library", selectedTab == "Library", Modifier.weight(1f)) {
-                        selectedTab = "Library"
-                    }
-                    CompactTab("Playing", selectedTab == "Playing", Modifier.weight(1f)) {
-                        if (hasQueue) selectedTab = "Playing"
-                        else if (tracks.isNotEmpty()) playAt(0)
-                    }
+                BackHandler(enabled = selectedTab == "Playing") {
+                    selectedTab = "Library"
                 }
 
                 if (selectedTab == "Playing") {
@@ -354,6 +349,13 @@ private fun PlayerApp(
                         }
                     }
                 } else {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        CompactTab("Library", true, Modifier.weight(1f)) { selectedTab = "Library" }
+                        CompactTab("Playing", false, Modifier.weight(1f)) {
+                            if (hasQueue) selectedTab = "Playing"
+                            else if (tracks.isNotEmpty()) playAt(0)
+                        }
+                    }
                     Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("YOUR LIBRARY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
