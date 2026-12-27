@@ -45,13 +45,21 @@ jobs:
         run: |
           gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace
           if ($LASTEXITCODE -ne 0) { throw "Gradle build or tests failed." }
-      - name: Upload test results and debug APK
+      - name: Prepare watch installation bundle
+        if: success()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path install-bundle | Out-Null
+          Copy-Item "app/build/outputs/apk/debug/app-debug.apk" "install-bundle/app-debug.apk"
+          Copy-Item "install-apk.bat" "install-bundle/install-apk.bat"
+
+      - name: Upload watch installer and test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: WearOSMediaPlayer-test-${{ github.run_number }}
           path: |
-            app/build/outputs/apk/debug/*.apk
+            install-bundle/**
             app/build/test-results/**
             app/build/reports/tests/**
           if-no-files-found: warn
